@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "purpose": "Bounded public research PoC only; not official dataset approval or VNPT evaluation",
+  "sources": {
+    "bgl_2k": {
+      "origin": "LogHub BGL; upstream Blue Gene/L supercomputer logs (Oliner and Stearley, USENIX CFDR)",
+      "data_kind": "PUBLIC_REAL",
+      "revision": "dd61d0952749ee7963bde24220d1be5ede023033",
+      "url": "https://raw.githubusercontent.com/logpai/loghub/dd61d0952749ee7963bde24220d1be5ede023033/BGL/BGL_2k.log",
+      "license_url": "https://raw.githubusercontent.com/logpai/loghub/dd61d0952749ee7963bde24220d1be5ede023033/LICENSE",
+      "license_snapshot": "data_registry/loghub_LICENSE.txt",
+      "license_scope": "research or academic work only; attribution/repository URL/paper and notice required; commercial use not cleared",
+      "redistribution": "research/academic only with notice, URL and citation; no commercial redistribution clearance",
+      "file": "datasets/bgl/BGL_2k.log",
+      "sha256": "2a819ea540909db682005c9cf948387a40729b5c2e9f19d430e29ce704825496",
+      "rows": 2000,
+      "time_quality": "Unix epoch seconds in record, UTC; sparse nonuniform time, sampled subset, no local clock inference",
+      "label_granularity": "raw first field message-level alert (- means non-alert); alert is not incident; never staged as feature",
+      "upstream_rights": "LogHub provides research-use license and cites original Blue Gene/L source; no independent commercial sublicense verified"
+    },
+    "nab_speed_7578": {
+      "origin": "Numenta NAB realTraffic/speed_7578; upstream Minnesota DOT traffic sensor",
+      "data_kind": "PUBLIC_REAL",
+      "revision": "ea702d75cc2258d9d7dd35ca8e5e2539d71f3140",
+      "url": "https://raw.githubusercontent.com/numenta/NAB/ea702d75cc2258d9d7dd35ca8e5e2539d71f3140/data/realTraffic/speed_7578.csv",
+      "license_url": "https://raw.githubusercontent.com/numenta/NAB/ea702d75cc2258d9d7dd35ca8e5e2539d71f3140/LICENSE.txt",
+      "license_snapshot": "data_registry/nab_LICENSE.txt",
+      "license_scope": "NAB repository MIT notice; research-local use; original MnDOT sensor rights beyond public data availability not independently certified",
+      "redistribution": "NAB MIT notice required; upstream MnDOT attribution and independent rights review before repackaging/sharing",
+      "file": "datasets/nab/realTraffic/speed_7578.csv",
+      "sha256": "15ba994384730cb5a2e6818f17ded1430b40d92eb7a08e5b1a48a445c8c350f6",
+      "rows": 1127,
+      "time_quality": "naive source timestamps, timezone unknown, 5-minute nominal cadence; no UTC assumption",
+      "label_granularity": "NAB separate anomaly windows (not per-point truth), labels not downloaded or used in this development run",
+      "upstream_rights": "MnDOT origin listed in NAB data/README.md; attribution noted on MnDOT data site; no claim of unconditional derivative redistribution"
+    }
+  },
+  "excluded": {
+    "yahoo_s5": "Yahoo Webscope and HuggingFace YahooResearch gated terms/academic eligibility; no credential guessing or mirror download",
+    "nab_artificial": "PUBLIC_SYNTHETIC, excluded from PUBLIC_REAL results; artificialNoAnomaly/artificialWithAnomaly not used",
+    "loghub_hdfs_full": "1.47GiB full corpus excluded by bounded intake; block-level labels not message labels",
+    "nab_realTraffic_other": "not downloaded; keep bounded to one named series"
+  }
+}

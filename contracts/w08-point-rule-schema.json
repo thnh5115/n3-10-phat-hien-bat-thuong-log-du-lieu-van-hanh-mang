@@ -1,0 +1,12 @@
+{
+ "$schema":"https://json-schema.org/draft/2020-12/schema",
+ "$id":"https://example.invalid/n310/w08/point-rule-v1.schema.json",
+ "title":"Local synthetic point-rule producer contract; not an API authorization",
+ "$defs":{
+   "sha":{"type":"string","pattern":"^[0-9a-f]{64}$"},
+   "counts":{"type":"object","additionalProperties":false,"required":["input","scored","not_scoreable","flagged"],"properties":{"input":{"type":"integer","minimum":0},"scored":{"type":"integer","minimum":0},"not_scoreable":{"type":"integer","minimum":0},"flagged":{"type":"integer","minimum":0}}},
+   "component":{"type":"object","additionalProperties":false,"required":["method","feature","comparator","threshold","observed","flagged"],"properties":{"method":{"const":"rule_only"},"feature":{"enum":["severity","value"]},"comparator":{"enum":["in",">="]},"threshold":{"oneOf":[{"const":["ERROR","CRITICAL"]},{"const":100.0}]},"observed":{"oneOf":[{"type":"string"},{"type":"number"}]},"flagged":{"type":"boolean"}}},
+   "ledgerRow":{"type":"object","additionalProperties":false,"required":["stream","source_id","record_id","unit_id","evidence_ref","event_time","source_time","timezone_status","quality_flags","status","reason","flagged","rule_component"],"properties":{"stream":{"enum":["log","metric"]},"source_id":{"type":"string"},"record_id":{"$ref":"#/$defs/sha"},"unit_id":{"type":"string"},"evidence_ref":{"type":"string"},"event_time":{"type":["string","null"]},"source_time":{"type":["string","null"]},"timezone_status":{"enum":["explicit","unknown"]},"quality_flags":{"type":"array","items":{"type":"string"}},"status":{"enum":["scored","not_scoreable"]},"reason":{"enum":[null,"unknown-severity","missing-value"]},"flagged":{"type":["boolean","null"]},"rule_component":{"oneOf":[{"$ref":"#/$defs/component"},{"type":"null"}]}}}
+ },
+ "type":"object","additionalProperties":false,"required":["contract_version","recipe_id","run_id","data_kind","rows"],"properties":{"contract_version":{"const":"n310-w08-point-rule-v1"},"recipe_id":{"const":"n310-w08-synthetic-point-rule-v0.1"},"run_id":{"$ref":"#/$defs/sha"},"data_kind":{"const":"SYNTHETIC"},"rows":{"type":"array","items":{"$ref":"#/$defs/ledgerRow"}}}
+}

@@ -1,0 +1,12 @@
+{
+  "status":"APPROVED_LOCAL_DEVELOPMENT_ONLY","contract_version":"n310-w08-point-rule-v1","recipe_id":"n310-w08-synthetic-point-rule-v0.1","rule_version":"w08-point-rule-v0.1","data_kind":"SYNTHETIC","fixture_id":"w08-point-positive-controls-v1",
+  "input_identity":{
+    "log":{"stream":"log","source_id":"w08-control-log","path":"poc/fixtures/w08_point_controls/logs.jsonl","sha256":"bc8381a4807e3334879d131db4bcac7ecd2a55b64b3158c362d97e63f3ddde50","count":6},
+    "metric":{"stream":"metric","source_id":"w08-control-metric","path":"poc/fixtures/w08_point_controls/metrics.jsonl","sha256":"ba662e4e2f5072c7a3655aa3a987d6808c9d8add81aeec0d9aef4bcd6c97c9de","count":5},
+    "normalized_sha256":"b0fbd73fd5940c9ffffdf8774de6abd78deef4dfd64ce2997bf9aeb374114816","expected_total":11
+  },
+  "normalization":{"loader":"poc.ingestion.w08_fixture.load_fixture","normalizer_source_sha256":"28cf7874d392077d1b2e997c4906573d6e2a9cb2a5923784f0353b01b3d87f16","loader_source_sha256":"43b8a50f2940e64e4e084f7c0207ee57b42ebceb0820619c814e6313b02c699f"},
+  "rules":{"log":{"feature":"severity","allowed":["INFO","WARN","ERROR","CRITICAL"],"flagged_if_in":["ERROR","CRITICAL"],"unknown_reason":"unknown-severity"},"metric":{"metric_name":"request_rate","unit":"requests_per_second","feature":"value","comparator":">=","threshold":100.0,"missing_reason":"missing-value"}},
+  "output":{"run_root":"poc/reports/w08/point_rule/runs/controls","ledger_name":"status_ledger.json","public_name":"public_projection.json","manifest_name":"manifest.json","unit_id_pattern":"w08-point-v1:{stream}:{record_id}","method":"rule_only","canonical_complete":false},
+  "fit":{"kind":"none","seed":null,"model_version":null,"split":null,"calibration":null}
+}

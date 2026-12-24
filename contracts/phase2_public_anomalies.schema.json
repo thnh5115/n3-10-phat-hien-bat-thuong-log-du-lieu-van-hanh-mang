@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "N3.10 Phase2 public-real anomalies v1 (local research only)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["data_kind", "contract_version", "items"],
+  "properties": {
+    "data_kind": {"const": "PUBLIC_REAL"},
+    "contract_version": {"const": "mr-ta-dm-candidate-0.2.0"},
+    "items": {"type": "array", "maxItems": 10000, "items": {"$ref": "#/$defs/anomaly"}}
+  },
+  "$defs": {
+    "component": {"type": "object", "additionalProperties": false, "required": ["score", "threshold", "comparator", "flagged"], "properties": {"score": {"type": "number"}, "threshold": {"type": "number"}, "comparator": {"const": ">"}, "flagged": {"type": "boolean"}}},
+    "anomaly": {
+      "type": "object", "additionalProperties": false,
+      "required": ["unit_id", "source_id", "stream", "data_kind", "unit_kind", "method", "contract_version", "canonical_complete", "flagged", "event_time", "source_time", "components", "model_version", "evidence_refs", "provenance"],
+      "properties": {
+        "unit_id": {"type": "string", "pattern": "^(bgl_2k|nab_speed_7578)_[0-9]+$"},
+        "source_id": {"enum": ["bgl_2k", "nab_speed_7578"]},
+        "stream": {"enum": ["log", "metric"]},
+        "data_kind": {"const": "PUBLIC_REAL"},
+        "unit_kind": {"enum": ["message", "metric_point"]},
+        "method": {"const": "baseline_iforest_or"},
+        "contract_version": {"const": "mr-ta-dm-candidate-0.2.0"},
+        "canonical_complete": {"const": false},
+        "flagged": {"const": true},
+        "event_time": {"type": ["string", "null"]},
+        "source_time": {"type": "string"},
+        "components": {"type": "object", "additionalProperties": false, "required": ["baseline", "iforest"], "properties": {"baseline": {"$ref": "#/$defs/component"}, "iforest": {"$ref": "#/$defs/component"}}},
+        "model_version": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "evidence_refs": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+        "provenance": {"type": "object", "additionalProperties": false, "required": ["source", "locator", "file_sha256", "quality_flags"], "properties": {"source": {"enum": ["bgl_2k", "nab_speed_7578"]}, "locator": {"type": "string", "pattern": "^line:[0-9]+$"}, "file_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}, "quality_flags": {"type": "array", "items": {"type": "string"}}}}
+      }
+    }
+  }
+}

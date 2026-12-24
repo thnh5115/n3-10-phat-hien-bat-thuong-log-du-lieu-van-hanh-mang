@@ -1,0 +1,345 @@
+"""Loopback-only, read-only FastAPI application over a fixed public artifact."""
+import argparse
+import json
+import math
+from datetime import datetime
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException, Query
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+ARTIFACT = Path(__file__).resolve().parent / 'fixtures' / 'public_anomalies.json'
+FRONTEND = Path(__file__).resolve().parents[1] / 'frontend'
+CONTRACT_VERSION = 'mr-ta-dm-candidate-0.2.0'
+PUBLIC_EXPORTS = Path(__file__).resolve().parents[1] / 'ml' / 'public'
+REAL_EXPORTS = Path(__file__).resolve().parents[1] / 'public' / 'phase2'
+
+
+def choose_public_artifact(value: str | None) -> Path:
+    """Explicit CLI selection, only a direct public export; never an API path/URL."""
+    if value is None:
+        return ARTIFACT
+    candidate = Path(value)
+    if (not candidate.is_absolute() or candidate.is_symlink()
+            or candidate.suffix != '.json' or not candidate.is_file()
+            or not (candidate.parent.resolve() == PUBLIC_EXPORTS.resolve()
+                    or (candidate.name == 'anomalies.json' and candidate.parent.resolve() == REAL_EXPORTS.resolve()))):
+        raise ValueError('artifact must be a vetted local public JSON file')
+    return candidate.resolve()
+
+
+class PublicModel(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+
+
+class Window(PublicModel):
+    start: str
+    end: str | None
+
+    @model_validator(mode='after')
+    def bounded(self):
+        start = datetime.fromisoformat(self.start)
+        end = datetime.fromisoformat(self.end) if self.end is not None else None
+        if start.tzinfo is None or (end is not None and (end.tzinfo is None or start >= end)):
+            raise ValueError('window must be timezone-aware and ordered')
+        return self
+
+
+class Provenance(PublicModel):
+    source: str
+    locator: str
+    quality_flags: list[str]
+
+
+class IForest(PublicModel):
+    score: float
+    threshold: float
+    comparator: str
+    flagged: bool
+    model_version: str | None
+
+    @model_validator(mode='after')
+    def decision(self):
+        if self.comparator != '>' or not all(map(math.isfinite, (self.score, self.threshold))):
+            raise ValueError('invalid IF component')
+        if self.flagged != (self.score > self.threshold):
+            raise ValueError('invalid IF decision')
+        return self
+
+
+class Rule(PublicModel):
+    observed: float
+    threshold: float
+    comparator: str
+    flagged: bool
+    rule_version: str | None
+
+    @model_validator(mode='after')
+    def decision(self):
+        if self.comparator != '>=' or not all(map(math.isfinite, (self.observed, self.threshold))):
+            raise ValueError('invalid rule component')
+        if self.flagged != (self.observed >= self.threshold):
+            raise ValueError('invalid rule decision')
+        return self
+
+
+class Components(PublicModel):
+    iforest: IForest
+    rule: Rule
+
+
+class Anomaly(PublicModel):
+    unit_id: str = Field(min_length=1, max_length=128, pattern=r'^[A-Za-z0-9_-]+$')
+    stream: str
+    unit_kind: str
+    method: str
+    contract_version: str
+    canonical_complete: bool
+    flagged: bool
+    window: Window
+    components: Components
+    evidence_refs: list[str]
+    provenance: Provenance
+
+    @model_validator(mode='after')
+    def decision(self):
+        if (self.stream not in ('log', 'metric') or self.unit_kind != 'window'
+                or self.method != 'hybrid_or' or self.contract_version != CONTRACT_VERSION
+                or self.canonical_complete is not False
+                or self.flagged != (self.components.iforest.flagged or self.components.rule.flagged)
+                or not self.evidence_refs):
+            raise ValueError('invalid public detection contract')
+        return self
+
+
+def adapt_ml_public(payload: dict) -> list[dict]:
+    """Strictly project the known synthetic ML public-export shape; never read a report."""
+    if set(payload) != {'items', 'data_kind', 'canonical_complete'} or payload['data_kind'] != 'SYNTHETIC' or payload['canonical_complete'] is not False:
+        raise ValueError('unsupported ML public export envelope')
+    projected = []
+    for doc in payload['items']:
+        if type(doc) is not dict or set(doc) != {'unit_id', 'stream', 'event_time', 'flagged', 'components', 'evidence_refs', 'reason', 'canonical_complete', 'contract_version'}:
+            raise ValueError('unknown ML public field')
+        components = doc['components']
+        if type(components) is not dict or set(components) != {'iforest', 'rule'}:
+            raise ValueError('unknown ML component')
+        ic, rc = components['iforest'], components['rule']
+        if (type(ic) is not dict or set(ic) != {'score', 'score_direction', 'threshold', 'comparator', 'flagged'}
+                or ic['score_direction'] != 'higher_is_more_anomalous'
+                or type(rc) is not dict or set(rc) != {'observed', 'threshold', 'comparator', 'flagged'}
+                or doc['reason'] != 'synthetic window; IF/rule component flags only'):
+            raise ValueError('unsupported ML public components/reason')
+        projected.append({
+            'unit_id': doc['unit_id'], 'stream': doc['stream'], 'unit_kind': 'window',
+            'method': 'hybrid_or', 'contract_version': doc['contract_version'],
+            'canonical_complete': doc['canonical_complete'], 'flagged': doc['flagged'],
+            'window': {'start': doc['event_time'], 'end': None},
+            'components': {
+                'iforest': {'score': ic['score'], 'threshold': ic['threshold'],
+                            'comparator': ic['comparator'], 'flagged': ic['flagged'], 'model_version': None},
+                'rule': {'observed': rc['observed'], 'threshold': rc['threshold'],
+                         'comparator': rc['comparator'], 'flagged': rc['flagged'], 'rule_version': None}},
+            'evidence_refs': doc['evidence_refs'],
+            'provenance': {'source': 'synthetic-ml-public-export', 'locator': 'unavailable',
+                           'quality_flags': ['source-locator-not-provided', 'window-end-not-provided']},
+        })
+    return projected
+
+
+class RealComponent(PublicModel):
+    score: float
+    threshold: float
+    comparator: str
+    flagged: bool
+
+    @model_validator(mode='after')
+    def decision(self):
+        if (self.comparator != '>' or not math.isfinite(self.score) or not math.isfinite(self.threshold)
+                or self.flagged != (self.score > self.threshold)):
+            raise ValueError('invalid real component')
+        return self
+
+
+class RealComponents(PublicModel):
+    baseline: RealComponent
+    iforest: RealComponent
+
+
+class RealProvenance(PublicModel):
+    source: str
+    locator: str
+    file_sha256: str = Field(pattern=r'^[0-9a-f]{64}$')
+    quality_flags: list[str]
+
+
+class RealAnomaly(PublicModel):
+    unit_id: str = Field(pattern=r'^(bgl_2k|nab_speed_7578)_[0-9]+$')
+    source_id: str
+    stream: str
+    data_kind: str
+    unit_kind: str
+    method: str
+    contract_version: str
+    canonical_complete: bool
+    flagged: bool
+    event_time: str | None
+    source_time: str
+    components: RealComponents
+    model_version: str = Field(pattern=r'^[0-9a-f]{64}$')
+    evidence_refs: list[str]
+    provenance: RealProvenance
+
+    @model_validator(mode='after')
+    def decision(self):
+        from .real_public import FREEZE
+        is_log = self.source_id == 'bgl_2k'
+        parsed = datetime.fromisoformat(self.source_time)
+        expected_flags = [] if is_log else ['timestamp-without-timezone', 'unit-unknown']
+        if (self.source_id not in FREEZE or self.stream != ('log' if is_log else 'metric')
+                or self.unit_kind != ('message' if is_log else 'metric_point')
+                or self.data_kind != 'PUBLIC_REAL' or self.method != 'baseline_iforest_or'
+                or self.contract_version != CONTRACT_VERSION or self.canonical_complete is not False
+                or self.flagged is not True or not (self.components.baseline.flagged or self.components.iforest.flagged)
+                or self.model_version != FREEZE[self.source_id][0]
+                or self.provenance.source != self.source_id or self.provenance.quality_flags != expected_flags
+                or self.provenance.file_sha256 != ('2a819ea540909db682005c9cf948387a40729b5c2e9f19d430e29ce704825496' if is_log else '15ba994384730cb5a2e6818f17ded1430b40d92eb7a08e5b1a48a445c8c350f6')
+                or not self.provenance.locator.startswith('line:')
+                or self.evidence_refs != [self.source_id + ':' + self.unit_id[len(self.source_id) + 1:]]
+                or (is_log and (parsed.tzinfo is None or self.event_time != self.source_time))
+                or (not is_log and (parsed.tzinfo is not None or self.event_time is not None))):
+            raise ValueError('invalid real detection contract')
+        return self
+
+
+def load_public(path: Path = ARTIFACT) -> tuple[dict, ...]:
+    """Never read private report paths in serving; reject unknown fields, not merely hide them."""
+    if path.stat().st_size > 2_000_000:
+        raise ValueError('public artifact exceeds size limit')
+    def unique_keys(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError('duplicate JSON key')
+            result[key] = value
+        return result
+
+    payload = json.loads(path.read_text(encoding='utf-8'), object_pairs_hook=unique_keys,
+                         parse_constant=lambda _: (_ for _ in ()).throw(ValueError('non-finite JSON')))
+    if type(payload) is not dict or type(payload.get('items')) is not list or len(payload['items']) > 10000:
+        raise ValueError('invalid public artifact envelope')
+    if set(payload) == {'data_kind', 'contract_version', 'items'}:
+        if payload['data_kind'] != 'PUBLIC_REAL' or payload['contract_version'] != CONTRACT_VERSION:
+            raise ValueError('invalid real artifact version')
+        docs = tuple(RealAnomaly.model_validate(doc).model_dump() for doc in payload['items'])
+    else:
+        if set(payload) == {'items', 'data_kind', 'canonical_complete'}:
+            raw_docs = adapt_ml_public(payload)
+        elif set(payload) == {'items'}:
+            raw_docs = payload['items']
+        else:
+            raise ValueError('invalid public artifact envelope')
+        docs = tuple(Anomaly.model_validate(doc).model_dump() for doc in raw_docs)
+    ids = [doc['unit_id'] for doc in docs]
+    if len(set(ids)) != len(ids):
+        raise ValueError('duplicate unit_id')
+    return docs
+
+
+def create_app(artifact_path: Path = ARTIFACT, *, query_client=None, point_rule_controls=False) -> FastAPI:
+    docs = load_public(artifact_path) if query_client is None else ()
+    visible = tuple(doc for doc in docs if doc['flagged'])
+    real_mode = artifact_path.resolve().parent == REAL_EXPORTS.resolve() and artifact_path.name == 'anomalies.json'
+    app = FastAPI(title='N3.10 local research PoC', docs_url=None, redoc_url=None, openapi_url=None)
+    from .w08 import router_for
+    app.include_router(router_for(docs, real_mode=real_mode, query_mode=query_client is not None))
+    from .w08_point_rule import router_for as point_rule_router
+    app.include_router(point_rule_router(controls=point_rule_controls))
+
+    @app.get('/health')
+    def health():
+        if query_client is not None:
+            try:
+                query_client.query(limit=1)
+            except Exception:
+                raise HTTPException(503, detail='OpenSearch query unavailable') from None
+            return {'status': 'ok', 'mode': 'public-real-opensearch', 'data_mode': 'PUBLIC_REAL'}
+        return ({'status': 'ok', 'mode': 'public-real-file', 'data_mode': 'PUBLIC_REAL'} if real_mode
+                else {'status': 'ok', 'mode': 'synthetic-local'})
+
+    @app.get('/anomalies')
+    def anomalies(stream: str | None = Query(None, pattern='^(log|metric)$'), limit: int = Query(20, ge=1, le=100)):
+        if query_client is not None:
+            try:
+                return {'items': query_client.query(stream=stream, limit=limit)}
+            except Exception:
+                raise HTTPException(503, detail='OpenSearch query unavailable') from None
+        return {'items': [doc for doc in visible if stream is None or doc['stream'] == stream][:limit]}
+
+    @app.get('/anomalies/{unit_id}')
+    def detail(unit_id: str):
+        if query_client is not None:
+            try:
+                found = query_client.query(unit_id=unit_id, limit=1)
+            except Exception:
+                raise HTTPException(503, detail='OpenSearch query unavailable') from None
+            if found:
+                return found[0]
+            raise HTTPException(404, detail='Not found')
+        for doc in visible:
+            if doc['unit_id'] == unit_id:
+                return doc
+        raise HTTPException(404, detail='Not found')
+
+    @app.get('/')
+    def index():
+        path = FRONTEND / 'index.html'
+        if not path.is_file():
+            raise HTTPException(404, detail='Frontend unavailable')
+        return FileResponse(path, media_type='text/html')
+
+    @app.get('/static/{filename}')
+    def static(filename: str):
+        if filename not in ('app.js', 'styles.css', 'point-rule.js'):
+            raise HTTPException(404, detail='Not found')
+        path = FRONTEND / filename
+        if not path.is_file():
+            raise HTTPException(404, detail='Not found')
+        return FileResponse(path, media_type='text/css' if filename == 'styles.css' else 'application/javascript')
+
+    return app
+
+
+# uvicorn poc.backend.app:app (also available for an ASGI test harness).
+app = create_app()
+
+
+def main():
+    parser = argparse.ArgumentParser(description='N3.10 synthetic read-only local PoC')
+    parser.add_argument('--host', default='127.0.0.1')
+    parser.add_argument('--port', type=int, default=8000)
+    parser.add_argument('--public-artifact', help='absolute vetted public JSON; default synthetic fixture')
+    parser.add_argument('--opensearch-query', action='store_true', help='explicit TLS-backed real index query; requires configured endpoint')
+    parser.add_argument('--point-rule-controls', action='store_true', help='enable isolated synthetic positive-control read routes on loopback')
+    args = parser.parse_args()
+    if args.host not in ('127.0.0.1', 'localhost', '::1'):
+        parser.error('only loopback bind is allowed; LAN serving requires auth/TLS review')
+    if not 1 <= args.port <= 65535:
+        parser.error('port must be 1..65535')
+    try:
+        if args.opensearch_query and args.public_artifact:
+            parser.error('file and OpenSearch modes are mutually exclusive')
+        if args.opensearch_query:
+            from poc.storage.query import reader_from_env
+            serving_app = create_app(query_client=reader_from_env(), point_rule_controls=args.point_rule_controls)
+        else:
+            selected = choose_public_artifact(args.public_artifact)
+            serving_app = create_app(selected, point_rule_controls=args.point_rule_controls)
+    except (ValueError, OSError, KeyError) as exc:
+        parser.error(f'public source invalid: {type(exc).__name__}')
+    import uvicorn
+    uvicorn.run(serving_app, host=args.host, port=args.port, access_log=False)
+
+
+if __name__ == '__main__':
+    main()

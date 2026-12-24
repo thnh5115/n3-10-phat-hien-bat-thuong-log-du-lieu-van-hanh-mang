@@ -1,0 +1,27 @@
+# Local environments and Python caches
+.venv/
+**/.venv/
+__pycache__/
+**/__pycache__/
+.pytest_cache/
+*.py[cod]
+
+# Local/private runtime data and generated artifacts
+.phase2-opensearch/
+.w08-envs/
+.phase2-evaluation-private/
+dist/
+backups/
+reports/
+datasets/
+public/phase2/
+**/pytest_tmp/
+**/qa_tmp/
+**/temp/
+
+# Local editor and OS files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+

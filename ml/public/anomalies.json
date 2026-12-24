@@ -1,0 +1,654 @@
+{
+  "data_kind": "SYNTHETIC",
+  "canonical_complete": false,
+  "items": [
+    {
+      "unit_id": "log-test-00",
+      "stream": "log",
+      "event_time": "2026-01-01T01:06:00+00:00",
+      "flagged": false,
+      "components": {
+        "iforest": {
+          "score": 0.5348090910586268,
+          "score_direction": "higher_is_more_anomalous",
+          "threshold": 0.5381792239948278,
+          "comparator": ">",
+          "flagged": false
+        },
+        "rule": {
+          "observed": 0.0,
+          "threshold": 5.0,
+          "comparator": ">=",
+          "flagged": false
+        }
+      },
+      "evidence_refs": [
+        "log-test-00-source"
+      ],
+      "reason": "synthetic window; IF/rule component flags only",
+      "canonical_complete": false,
+      "contract_version": "mr-ta-dm-candidate-0.2.0"
+    },
+    {
+      "unit_id": "log-test-01",
+      "stream": "log",
+      "event_time": "2026-01-01T01:07:00+00:00",
+      "flagged": false,
+      "components": {
+        "iforest": {
+          "score": 0.5101967388041444,
+          "score_direction": "higher_is_more_anomalous",
+          "threshold": 0.5381792239948278,
+          "comparator": ">",
+          "flagged": false
+        },
+        "rule": {
+          "observed": 1.0,
+          "threshold": 5.0,
+          "comparator": ">=",
+          "flagged": false
+        }
+      },
+      "evidence_refs": [
+        "log-test-01-source"
+      ],
+      "reason": "synthetic window; IF/rule component flags only",
+      "canonical_complete": false,
+      "contract_version": "mr-ta-dm-candidate-0.2.0"
+    },
+    {
+      "unit_id": "log-test-02",
+      "stream": "log",
+      "event_time": "2026-01-01T01:08:00+00:00",
+      "flagged": false,
+      "components": {
+        "iforest": {
+          "score": 0.5348090910586268,
+          "score_direction": "higher_is_more_anomalous",
+          "threshold": 0.5381792239948278,
+          "comparator": ">",
+          "flagged": false
+        },
+        "rule": {
+          "observed": 0.0,
+          "threshold": 5.0,
+          "comparator": ">=",
+          "flagged": false
+        }
+      },
+      "evidence_refs": [
+        "log-test-02-source"
+      ],
+      "reason": "synthetic window; IF/rule component flags only",
+      "canonical_complete": false,
+      "contract_version": "mr-ta-dm-candidate-0.2.0"
+    },
+    {
+      "unit_id": "log-test-03",
+      "stream": "log",
+      "event_time": "2026-01-01T01:09:00+00:00",
+      "flagged": false,
+      "components": {
+        "iforest": {
+          "score": 0.5381792239948278,
+          "score_direction": "higher_is_more_anomalous",
+          "threshold": 0.5381792239948278,
+          "comparator": ">",
+          "flagged": false
+        },
+        "rule": {
+          "observed": 2.0,
+          "threshold": 5.0,
+          "comparator": ">=",
+          "flagged": false
+        }
+      },
+      "evidence_refs": [
+        "log-test-03-source"
+      ],
+      "reason": "synthetic window; IF/rule component flags only",
+      "canonical_complete": false,
+      "contract_version": "mr-ta-dm-candidate-0.2.0"
+    },
+    {
+      "unit_id": "log-test-04",
+      "stream": "log",
+      "event_time": "2026-01-01T01:10:00+00:00",
+      "flagged": false,
+      "components": {
+        "iforest": {
+          "score": 0.5101967388041444,
+          "score_direction": "higher_is_more_anomalous",
+          "threshold": 0.5381792239948278,
+          "comparator": ">",
+          "flagged": false
+        },
+        "rule": {
+          "observed": 1.0,
+          "threshold": 5.0,
+          "comparator": ">=",
+          "flagged": false
+        }
+      },
+      "evidence_refs": [
+        "log-test-04-source"
+      ],
+      "reason": "synthetic window; IF/rule component flags only",
+      "canonical_complete": false,
+      "contract_version": "mr-ta-dm-candidate-0.2.0"
+    },
+    {
+      "unit_id": "log-test-05",
+      "stream": "log",
+      "event_time": "2026-01-01T01:11:00+00:00",
+      "flagged": false,
+      "components": {
+        "iforest": {
+          "score": 0.5348090910586268,
+          "score_direction": "higher_is_more_anomalous",
+          "threshold": 0.5381792239948278,
+          "comparator": ">",
+          "flagged": false
+        },
+        "rule": {
+          "observed": 0.0,
+          "threshold": 5.0,
+          "comparator": ">=",
+          "flagged": false
+        }
+      },
+      "evidence_refs": [
+        "log-test-05-source"
+      ],
+      "reason": "synthetic window; IF/rule component flags only",
+      "canonical_complete": false,
+      "contract_version": "mr-ta-dm-candidate-0.2.0"
+    },
+    {
+      "unit_id": "log-test-06",
+      "stream": "log",
+      "event_time": "2026-01-01T01:12:00+00:00",
+      "flagged": false,
+      "components": {
+        "iforest": {
+          "score": 0.5381792239948278,
+          "score_direction": "higher_is_more_anomalous",
+          "threshold": 0.5381792239948278,
+          "comparator": ">",
+          "flagged": false
+        },
+        "rule": {
+          "observed": 2.0,
+          "threshold": 5.0,
+          "comparator": ">=",
+          "flagged": false
+        }
+      },
+      "evidence_refs": [
+        "log-test-06-source"
+      ],
+      "reason": "synthetic window; IF/rule component flags only",
+      "canonical_complete": false,
+      "contract_version": "mr-ta-dm-candidate-0.2.0"
+    },
+    {
+      "unit_id": "log-test-07",
+      "stream": "log",
+      "event_time": "2026-01-01T01:13:00+00:00",
+      "flagged": false,
+      "components": {
+        "iforest": {
+          "score": 0.5101967388041444,
+          "score_direction": "higher_is_more_anomalous",
+          "threshold": 0.5381792239948278,
+          "comparator": ">",
+          "flagged": false
+        },
+        "rule": {
+          "observed": 1.0,
+          "threshold": 5.0,
+          "comparator": ">=",
+          "flagged": false
+        }
+      },
+      "evidence_refs": [
+        "log-test-07-source"
+      ],
+      "reason": "synthetic window; IF/rule component flags only",
+      "canonical_complete": false,
+      "contract_version": "mr-ta-dm-candidate-0.2.0"
+    },
+    {
+      "unit_id": "log-test-08",
+      "stream": "log",
+      "event_time": "2026-01-01T01:14:00+00:00",
+      "flagged": true,
+      "components": {
+        "iforest": {
+          "score": 0.5381792239948278,
+          "score_direction": "higher_is_more_anomalous",
+          "threshold": 0.5381792239948278,
+          "comparator": ">",
+          "flagged": false
+        },
+        "rule": {
+          "observed": 6.0,
+          "threshold": 5.0,
+          "comparator": ">=",
+          "flagged": true
+        }
+      },
+      "evidence_refs": [
+        "log-test-08-source"
+      ],
+      "reason": "synthetic window; IF/rule component flags only",
+      "canonical_complete": false,
+      "contract_version": "mr-ta-dm-candidate-0.2.0"
+    },
+    {
+      "unit_id": "log-test-09",
+      "stream": "log",
+      "event_time": "2026-01-01T01:15:00+00:00",
+      "flagged": true,
+      "components": {
+        "iforest": {
+          "score": 0.5381792239948278,
+          "score_direction": "higher_is_more_anomalous",
+          "threshold": 0.5381792239948278,
+          "comparator": ">",
+          "flagged": false
+        },
+        "rule": {
+          "observed": 7.0,
+          "threshold": 5.0,
+          "comparator": ">=",
+          "flagged": true
+        }
+      },
+      "evidence_refs": [
+        "log-test-09-source"
+      ],
+      "reason": "synthetic window; IF/rule component flags only",
+      "canonical_complete": false,
+      "contract_version": "mr-ta-dm-candidate-0.2.0"
+    },
+    {
+      "unit_id": "log-test-10",
+      "stream": "log",
+      "event_time": "2026-01-01T01:16:00+00:00",
+      "flagged": true,
+      "components": {
+        "iforest": {
+          "score": 0.5381792239948278,
+          "score_direction": "higher_is_more_anomalous",
+          "threshold": 0.5381792239948278,
+          "comparator": ">",
+          "flagged": false
+        },
+        "rule": {
+          "observed": 8.0,
+          "threshold": 5.0,
+          "comparator": ">=",
+          "flagged": true
+        }
+      },
+      "evidence_refs": [
+        "log-test-10-source"
+      ],
+      "reason": "synthetic window; IF/rule component flags only",
+      "canonical_complete": false,
+      "contract_version": "mr-ta-dm-candidate-0.2.0"
+    },
+    {
+      "unit_id": "log-test-11",
+      "stream": "log",
+      "event_time": "2026-01-01T01:17:00+00:00",
+      "flagged": true,
+      "components": {
+        "iforest": {
+          "score": 0.5381792239948278,
+          "score_direction": "higher_is_more_anomalous",
+          "threshold": 0.5381792239948278,
+          "comparator": ">",
+          "flagged": false
+        },
+        "rule": {
+          "observed": 9.0,
+          "threshold": 5.0,
+          "comparator": ">=",
+          "flagged": true
+        }
+      },
+      "evidence_refs": [
+        "log-test-11-source"
+      ],
+      "reason": "synthetic window; IF/rule component flags only",
+      "canonical_complete": false,
+      "contract_version": "mr-ta-dm-candidate-0.2.0"
+    },
+    {
+      "unit_id": "metric-test-00",
+      "stream": "metric",
+      "event_time": "2026-01-01T01:06:00+00:00",
+      "flagged": true,
+      "components": {
+        "iforest": {
+          "score": 0.6697461341201253,
+          "score_direction": "higher_is_more_anomalous",
+          "threshold": 0.6294109683354119,
+          "comparator": ">",
+          "flagged": true
+        },
+        "rule": {
+          "observed": 30.698404728413966,
+          "threshold": 70.0,
+          "comparator": ">=",
+          "flagged": false
+        }
+      },
+      "evidence_refs": [
+        "metric-test-00-source"
+      ],
+      "reason": "synthetic window; IF/rule component flags only",
+      "canonical_complete": false,
+      "contract_version": "mr-ta-dm-candidate-0.2.0"
+    },
+    {
+      "unit_id": "metric-test-01",
+      "stream": "metric",
+      "event_time": "2026-01-01T01:07:00+00:00",
+      "flagged": false,
+      "components": {
+        "iforest": {
+          "score": 0.46995332501717474,
+          "score_direction": "higher_is_more_anomalous",
+          "threshold": 0.6294109683354119,
+          "comparator": ">",
+          "flagged": false
+        },
+        "rule": {
+          "observed": 29.565819732678683,
+          "threshold": 70.0,
+          "comparator": ">=",
+          "flagged": false
+        }
+      },
+      "evidence_refs": [
+        "metric-test-01-source"
+      ],
+      "reason": "synthetic window; IF/rule component flags only",
+      "canonical_complete": false,
+      "contract_version": "mr-ta-dm-candidate-0.2.0"
+    },
+    {
+      "unit_id": "metric-test-02",
+      "stream": "metric",
+      "event_time": "2026-01-01T01:08:00+00:00",
+      "flagged": false,
+      "components": {
+        "iforest": {
+          "score": 0.4511400443158637,
+          "score_direction": "higher_is_more_anomalous",
+          "threshold": 0.6294109683354119,
+          "comparator": ">",
+          "flagged": false
+        },
+        "rule": {
+          "observed": 29.851976857787463,
+          "threshold": 70.0,
+          "comparator": ">=",
+          "flagged": false
+        }
+      },
+      "evidence_refs": [
+        "metric-test-02-source"
+      ],
+      "reason": "synthetic window; IF/rule component flags only",
+      "canonical_complete": false,
+      "contract_version": "mr-ta-dm-candidate-0.2.0"
+    },
+    {
+      "unit_id": "metric-test-03",
+      "stream": "metric",
+      "event_time": "2026-01-01T01:09:00+00:00",
+      "flagged": true,
+      "components": {
+        "iforest": {
+          "score": 0.6320693329776598,
+          "score_direction": "higher_is_more_anomalous",
+          "threshold": 0.6294109683354119,
+          "comparator": ">",
+          "flagged": true
+        },
+        "rule": {
+          "observed": 30.36138108374437,
+          "threshold": 70.0,
+          "comparator": ">=",
+          "flagged": false
+        }
+      },
+      "evidence_refs": [
+        "metric-test-03-source"
+      ],
+      "reason": "synthetic window; IF/rule component flags only",
+      "canonical_complete": false,
+      "contract_version": "mr-ta-dm-candidate-0.2.0"
+    },
+    {
+      "unit_id": "metric-test-04",
+      "stream": "metric",
+      "event_time": "2026-01-01T01:10:00+00:00",
+      "flagged": true,
+      "components": {
+        "iforest": {
+          "score": 0.6546441285192127,
+          "score_direction": "higher_is_more_anomalous",
+          "threshold": 0.6294109683354119,
+          "comparator": ">",
+          "flagged": true
+        },
+        "rule": {
+          "observed": 30.61531040874802,
+          "threshold": 70.0,
+          "comparator": ">=",
+          "flagged": false
+        }
+      },
+      "evidence_refs": [
+        "metric-test-04-source"
+      ],
+      "reason": "synthetic window; IF/rule component flags only",
+      "canonical_complete": false,
+      "contract_version": "mr-ta-dm-candidate-0.2.0"
+    },
+    {
+      "unit_id": "metric-test-05",
+      "stream": "metric",
+      "event_time": "2026-01-01T01:11:00+00:00",
+      "flagged": false,
+      "components": {
+        "iforest": {
+          "score": 0.43844536063081696,
+          "score_direction": "higher_is_more_anomalous",
+          "threshold": 0.6294109683354119,
+          "comparator": ">",
+          "flagged": false
+        },
+        "rule": {
+          "observed": 29.679722870331727,
+          "threshold": 70.0,
+          "comparator": ">=",
+          "flagged": false
+        }
+      },
+      "evidence_refs": [
+        "metric-test-05-source"
+      ],
+      "reason": "synthetic window; IF/rule component flags only",
+      "canonical_complete": false,
+      "contract_version": "mr-ta-dm-candidate-0.2.0"
+    },
+    {
+      "unit_id": "metric-test-06",
+      "stream": "metric",
+      "event_time": "2026-01-01T01:12:00+00:00",
+      "flagged": false,
+      "components": {
+        "iforest": {
+          "score": 0.5681411269505015,
+          "score_direction": "higher_is_more_anomalous",
+          "threshold": 0.6294109683354119,
+          "comparator": ">",
+          "flagged": false
+        },
+        "rule": {
+          "observed": 29.863219928201403,
+          "threshold": 70.0,
+          "comparator": ">=",
+          "flagged": false
+        }
+      },
+      "evidence_refs": [
+        "metric-test-06-source"
+      ],
+      "reason": "synthetic window; IF/rule component flags only",
+      "canonical_complete": false,
+      "contract_version": "mr-ta-dm-candidate-0.2.0"
+    },
+    {
+      "unit_id": "metric-test-07",
+      "stream": "metric",
+      "event_time": "2026-01-01T01:13:00+00:00",
+      "flagged": false,
+      "components": {
+        "iforest": {
+          "score": 0.5011398493218225,
+          "score_direction": "higher_is_more_anomalous",
+          "threshold": 0.6294109683354119,
+          "comparator": ">",
+          "flagged": false
+        },
+        "rule": {
+          "observed": 29.50020002495458,
+          "threshold": 70.0,
+          "comparator": ">=",
+          "flagged": false
+        }
+      },
+      "evidence_refs": [
+        "metric-test-07-source"
+      ],
+      "reason": "synthetic window; IF/rule component flags only",
+      "canonical_complete": false,
+      "contract_version": "mr-ta-dm-candidate-0.2.0"
+    },
+    {
+      "unit_id": "metric-test-08",
+      "stream": "metric",
+      "event_time": "2026-01-01T01:14:00+00:00",
+      "flagged": true,
+      "components": {
+        "iforest": {
+          "score": 0.6872356845948262,
+          "score_direction": "higher_is_more_anomalous",
+          "threshold": 0.6294109683354119,
+          "comparator": ">",
+          "flagged": true
+        },
+        "rule": {
+          "observed": 85.37552854701866,
+          "threshold": 70.0,
+          "comparator": ">=",
+          "flagged": true
+        }
+      },
+      "evidence_refs": [
+        "metric-test-08-source"
+      ],
+      "reason": "synthetic window; IF/rule component flags only",
+      "canonical_complete": false,
+      "contract_version": "mr-ta-dm-candidate-0.2.0"
+    },
+    {
+      "unit_id": "metric-test-09",
+      "stream": "metric",
+      "event_time": "2026-01-01T01:15:00+00:00",
+      "flagged": true,
+      "components": {
+        "iforest": {
+          "score": 0.6469314389343455,
+          "score_direction": "higher_is_more_anomalous",
+          "threshold": 0.6294109683354119,
+          "comparator": ">",
+          "flagged": true
+        },
+        "rule": {
+          "observed": 84.9909434260534,
+          "threshold": 70.0,
+          "comparator": ">=",
+          "flagged": true
+        }
+      },
+      "evidence_refs": [
+        "metric-test-09-source"
+      ],
+      "reason": "synthetic window; IF/rule component flags only",
+      "canonical_complete": false,
+      "contract_version": "mr-ta-dm-candidate-0.2.0"
+    },
+    {
+      "unit_id": "metric-test-10",
+      "stream": "metric",
+      "event_time": "2026-01-01T01:16:00+00:00",
+      "flagged": true,
+      "components": {
+        "iforest": {
+          "score": 0.6640366997885613,
+          "score_direction": "higher_is_more_anomalous",
+          "threshold": 0.6294109683354119,
+          "comparator": ">",
+          "flagged": true
+        },
+        "rule": {
+          "observed": 85.18672203165391,
+          "threshold": 70.0,
+          "comparator": ">=",
+          "flagged": true
+        }
+      },
+      "evidence_refs": [
+        "metric-test-10-source"
+      ],
+      "reason": "synthetic window; IF/rule component flags only",
+      "canonical_complete": false,
+      "contract_version": "mr-ta-dm-candidate-0.2.0"
+    },
+    {
+      "unit_id": "metric-test-11",
+      "stream": "metric",
+      "event_time": "2026-01-01T01:17:00+00:00",
+      "flagged": true,
+      "components": {
+        "iforest": {
+          "score": 0.6864682437059968,
+          "score_direction": "higher_is_more_anomalous",
+          "threshold": 0.6294109683354119,
+          "comparator": ">",
+          "flagged": true
+        },
+        "rule": {
+          "observed": 84.89928129153232,
+          "threshold": 70.0,
+          "comparator": ">=",
+          "flagged": true
+        }
+      },
+      "evidence_refs": [
+        "metric-test-11-source"
+      ],
+      "reason": "synthetic window; IF/rule component flags only",
+      "canonical_complete": false,
+      "contract_version": "mr-ta-dm-candidate-0.2.0"
+    }
+  ]
+}

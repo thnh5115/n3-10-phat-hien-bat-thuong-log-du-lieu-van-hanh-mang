@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>N3.10 · Lab anomaly explorer</title>
+  <link rel="stylesheet" href="/static/styles.css">
+  <script src="/static/app.js" defer></script>
+  <script src="/static/point-rule.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#results">Bỏ qua điều hướng</a>
+  <header class="topbar">
+    <div class="brand"><span class="brand-mark" aria-hidden="true">N3</span><span>N3.10 <small>/ RESEARCH LAB</small></span></div>
+    <span class="environment">● LOCAL / LAB ONLY</span>
+  </header>
+  <main class="container">
+    <div class="intro"><div><p class="eyebrow">OBSERVABILITY / DETECTION WORKSPACE</p><h1>Tín hiệu cần kiểm tra<span class="accent">.</span></h1><p class="lead">Khám phá phát hiện theo từng luồng, kiểm chứng điều kiện và nguồn chứng cứ. Không phải giám sát mạng sản xuất.</p></div><div class="disclaimer"><strong>Phạm vi nghiên cứu</strong><p id="source-scope" role="status" aria-live="polite">Đang kiểm tra nguồn dữ liệu. Phát hiện ≠ sự cố hoặc nguyên nhân gốc; không phải kết quả VNPT.</p><p id="data-origin">Nguồn dữ liệu: chưa xác định</p><p>API cục bộ không xác nhận kết nối OpenSearch live.</p></div></div>
+    <nav class="view-tabs" aria-label="Chế độ khám phá"><button id="view-logs" type="button" aria-pressed="false">Nhật ký</button><button id="view-metrics" type="button" aria-pressed="false">Đo lường</button><button id="view-anomalies" type="button" aria-pressed="false">Phát hiện (phân trang)</button><button id="view-legacy" type="button" aria-pressed="true">Danh sách cũ (20 mục)</button><button id="view-point-rule" type="button" aria-pressed="false">Rule-only W08 (synthetic)</button></nav>
+    <section id="explorer" class="workspace" aria-label="Khám phá bản ghi" hidden>
+      <div class="section-heading"><div><p class="eyebrow">BẢN GHI / CHỈ ĐỌC</p><h2 id="explorer-title">Nhật ký</h2></div><span id="explorer-mode" class="scope">Nguồn chưa xác định</span></div>
+      <p class="notice">Thời gian lọc nhập ISO 8601 có múi giờ rõ ràng (ví dụ 2026-12-20T00:00:00+07:00); khoảng [start, end). Không tự chuyển thời gian nguồn chưa biết múi giờ thành UTC.</p>
+      <form id="explorer-form" class="filter-grid">
+        <label>Nguồn <input id="source_id" name="source_id" type="text" autocomplete="off"></label>
+        <label>Từ (ISO 8601 có offset) <input id="start" name="start" type="text" placeholder="2026-12-20T00:00:00+07:00"></label>
+        <label>Đến (ISO 8601 có offset) <input id="end" name="end" type="text" placeholder="2026-12-21T00:00:00+07:00"></label>
+        <label class="anomaly-filter" hidden>Luồng phát hiện <select id="explorer-stream" name="stream"><option value="log">Log</option><option value="metric">Metric</option></select></label>
+        <label class="log-filter">Từ khóa nguyên văn <input id="keyword" name="keyword" type="search"></label>
+        <label class="log-filter">Mức độ <input id="severity" name="severity" type="text"></label>
+        <label class="metric-filter" hidden>Tên metric <input id="metric_name" name="metric_name" type="text"></label>
+        <label class="metric-filter" hidden>Entity <input id="entity" name="entity" type="text"></label>
+        <button type="submit">Áp dụng bộ lọc</button><button id="explorer-refresh" type="button">Nạp lại</button>
+      </form>
+      <p id="explorer-status" class="status" role="status" aria-live="polite">Chọn một chế độ khám phá.</p>
+      <div class="explorer-layout"><div><div class="panel-head"><h2>Kết quả</h2><span id="explorer-count" class="count">—</span></div><p id="page-info" class="notice">Chưa có trang.</p><div id="explorer-results" class="results" tabindex="-1"></div><div class="page-controls"><button id="page-back" type="button" disabled>Trang trước</button><button id="page-next" type="button" disabled>Trang tiếp</button></div><div id="metric-chart" role="img" aria-label="Đồ thị giá trị đo; xem bảng dữ liệu bên dưới"></div><div class="table-scroll"><table id="metric-table" hidden><caption>Giá trị đo và khoảng trống theo trang, không nội suy</caption><thead><tr><th scope="col">Thời gian</th><th scope="col">Entity</th><th scope="col">Giá trị</th><th scope="col">Đơn vị</th><th scope="col">Chất lượng</th></tr></thead><tbody id="metric-body"></tbody></table></div></div><section class="explorer-detail-panel" aria-labelledby="explorer-detail-title"><h2 id="explorer-detail-title">Chi tiết bản ghi</h2><p id="explorer-detail-status" role="status" aria-live="polite">Chọn một bản ghi.</p><div id="explorer-detail"></div></section></div>
+    </section>
+    <section id="anomaly-workspace" class="workspace" aria-label="Danh sách phát hiện">
+      <div class="section-heading"><div><p class="eyebrow">01 / CHỌN NGUỒN</p><h2>Luồng phát hiện</h2></div><span class="scope">Hai luồng độc lập · không gộp score</span></div>
+      <div class="toolbar"><div class="tabs" role="group" aria-label="Chọn luồng"><button id="stream-log" type="button" aria-pressed="true">↳ Log events</button><button id="stream-metric" type="button" aria-pressed="false">⌁ Metric signals</button></div><button id="refresh" class="refresh" type="button">↻ Nạp lại</button></div>
+      <div class="columns"><section class="list-panel" aria-labelledby="list-title"><div class="panel-head"><div><p class="eyebrow">02 / DANH SÁCH</p><h2 id="list-title">Log · phát hiện</h2></div><span id="count" class="count" aria-label="Số mục đang hiển thị">—</span></div><p id="list-scope" class="notice">Chỉ hiển thị tối đa 20 mục đầu tiên của luồng đang chọn (không phải tổng số phát hiện). API giới hạn tối đa 100 mục/lần và không phân trang: các mục khác có thể không xuất hiện ở đây. Danh sách không đại diện giám sát đầy đủ; có thể tra cứu chi tiết qua ID đã biết trên API.</p><p id="status" class="status" role="status" aria-live="polite">Chưa nạp dữ liệu.</p><div id="results" class="results" aria-label="Kết quả phát hiện" tabindex="-1"></div></section>
+      <section class="detail-panel" aria-labelledby="detail-title"><div class="panel-head"><div><p class="eyebrow">03 / BẰNG CHỨNG</p><h2 id="detail-title">Chi tiết phát hiện</h2></div><span class="outline-badge">READ ONLY</span></div><div id="detail-status" role="status" aria-live="polite" class="status">Chọn một phát hiện để xem điều kiện và nguồn.</div><div id="detail" aria-label="Chi tiết và chứng cứ"></div></section></div>
+    </section>
+    <section id="point-rule-workspace" class="workspace point-rule" aria-labelledby="point-rule-title" hidden>
+      <div class="section-heading"><div><h2 id="point-rule-title">Rule-only · W08</h2><p>Recipe synthetic riêng; không phải Isolation Forest, sự cố, nhãn sự thật hoặc SLA.</p></div><span class="scope">n310-w08-point-rule-v1</span></div>
+      <p class="notice">Registered và controls là hai dataset độc lập. Controls chỉ kiểm tra nhánh xử lý; máy chủ có thể từ chối HTTP 403 nếu chưa bật QA demo. Không gộp với explorer hoặc tutorial.</p>
+      <form id="point-rule-form" class="filter-grid">
+        <label>Dataset <select id="point-rule-dataset"><option value="registered">Registered (53 đầu vào)</option><option value="controls">Controls (QA synthetic, yêu cầu bật riêng trên server)</option></select></label>
+        <label>Luồng <select id="point-rule-stream"><option value="log">Log</option><option value="metric">Metric</option></select></label>
+        <label>Source ID <input id="point-rule-source" type="text" autocomplete="off" placeholder="Để trống: mọi nguồn trong dataset"></label>
+        <label>Từ (ISO 8601 có offset) <input id="point-rule-start" type="text" placeholder="2026-12-20T00:00:00+07:00"></label>
+        <label>Đến (ISO 8601 có offset) <input id="point-rule-end" type="text" placeholder="2026-12-21T00:00:00+07:00"></label>
+        <button type="submit">Áp dụng bộ lọc</button><button id="point-rule-refresh" type="button">Nạp lại run</button>
+      </form>
+      <p id="point-rule-status" class="status" role="status" aria-live="polite">Chọn Rule-only W08 để nạp API.</p>
+      <p id="point-rule-identity" class="notice">Chưa xác minh run và coverage.</p>
+      <div class="explorer-layout"><div><div class="panel-head"><h2>Cờ rule-only</h2><span id="point-rule-count" class="count">—</span></div><p id="point-rule-page" class="notice">Chưa có trang.</p><div id="point-rule-results" class="results" tabindex="-1"></div><div class="page-controls"><button id="point-rule-back" type="button" disabled>Trang trước</button><button id="point-rule-next" type="button" disabled>Trang tiếp</button></div></div><section class="explorer-detail-panel" aria-labelledby="point-rule-detail-title"><h2 id="point-rule-detail-title">Chi tiết và chứng cứ</h2><p id="point-rule-detail-status" role="status" aria-live="polite">Chọn một cờ từ trang hiện tại.</p><div id="point-rule-detail"></div></section></div>
+    </section>
+    <footer>PoC nghiên cứu · chỉ đọc · không có nhãn đánh giá hoặc chức năng điều khiển mạng · không phải VNPT</footer>
+  </main>
+</body>
+</html>

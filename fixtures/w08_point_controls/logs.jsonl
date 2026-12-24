@@ -1,0 +1,6 @@
+{"timestamp":"2026-12-20T00:00:00+00:00","message":"ERROR token alone must not flag","severity":"INFO","service":"local-demo"}
+{"timestamp":"2026-12-20T00:01:00+00:00","message":"synthetic warn","severity":"WARN","service":"local-demo"}
+{"timestamp":"2026-12-20T00:02:00+00:00","message":"synthetic error","severity":"ERROR","service":"local-demo"}
+{"timestamp":"2026-12-20T00:03:00+00:00","message":"synthetic critical","severity":"CRITICAL","service":"local-demo"}
+{"timestamp":"2026-12-20T00:04:00+00:00","message":"synthetic lowercase","severity":"error","service":"local-demo"}
+{"timestamp":"2026-12-20T00:05:00+00:00","message":"synthetic absent severity","service":"local-demo"}

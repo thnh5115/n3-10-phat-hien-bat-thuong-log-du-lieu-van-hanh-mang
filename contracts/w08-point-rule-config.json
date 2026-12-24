@@ -1,0 +1,17 @@
+{
+  "status":"APPROVED_LOCAL_DEVELOPMENT_ONLY",
+  "contract_version":"n310-w08-point-rule-v1",
+  "recipe_id":"n310-w08-synthetic-point-rule-v0.1",
+  "rule_version":"w08-point-rule-v0.1",
+  "data_kind":"SYNTHETIC",
+  "fixture_id":"w08-synthetic-v1",
+  "input_identity":{
+    "log":{"stream":"log","source_id":"w08-log","path":"poc/fixtures/w08/logs.jsonl","sha256":"0232f068d4637198bc02129d486268d2941881da44b0af88e1bc130f4af1b057","count":26},
+    "metric":{"stream":"metric","source_id":"w08-metric","path":"poc/fixtures/w08/metrics.jsonl","sha256":"3991d4c63df6a14d2237456089d91edf7b0ae786935d761fdebeec8372ed3d77","count":27},
+    "normalized_sha256":"1ce63e8aa421a027f2f1b75e547024ec5fce5557984305e2a8220df07b6755c3","expected_total":53
+  },
+  "normalization":{"loader":"poc.ingestion.w08_fixture.load_fixture","normalizer_source_sha256":"28cf7874d392077d1b2e997c4906573d6e2a9cb2a5923784f0353b01b3d87f16","loader_source_sha256":"43b8a50f2940e64e4e084f7c0207ee57b42ebceb0820619c814e6313b02c699f"},
+  "rules":{"log":{"feature":"severity","allowed":["INFO","WARN","ERROR","CRITICAL"],"flagged_if_in":["ERROR","CRITICAL"],"unknown_reason":"unknown-severity"},"metric":{"metric_name":"request_rate","unit":"requests_per_second","feature":"value","comparator":">=","threshold":100.0,"missing_reason":"missing-value"}},
+  "output":{"run_root":"poc/reports/w08/point_rule/runs/registered","ledger_name":"status_ledger.json","public_name":"public_projection.json","manifest_name":"manifest.json","unit_id_pattern":"w08-point-v1:{stream}:{record_id}","method":"rule_only","canonical_complete":false},
+  "fit":{"kind":"none","seed":null,"model_version":null,"split":null,"calibration":null}
+}

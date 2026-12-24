@@ -1,0 +1,203 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "Serving item after adaptation, not the ML producer envelope; app.py validates numeric decisions, timezone-aware ordered windows, finite numbers and unique IDs.",
+  "$defs": {
+    "Components": {
+      "additionalProperties": false,
+      "properties": {
+        "iforest": {
+          "$ref": "#/$defs/IForest"
+        },
+        "rule": {
+          "$ref": "#/$defs/Rule"
+        }
+      },
+      "required": [
+        "iforest",
+        "rule"
+      ],
+      "title": "Components",
+      "type": "object"
+    },
+    "IForest": {
+      "additionalProperties": false,
+      "properties": {
+        "score": {
+          "title": "Score",
+          "type": "number"
+        },
+        "threshold": {
+          "title": "Threshold",
+          "type": "number"
+        },
+        "comparator": {
+                  "title": "Comparator",
+                  "const": ">"
+                },
+                "flagged": {
+                  "title": "Flagged",
+                  "type": "boolean"
+                },
+                "model_version": {
+                  "title": "Model Version",
+                  "type": ["string", "null"]
+        }
+      },
+      "required": [
+        "score",
+        "threshold",
+        "comparator",
+        "flagged",
+        "model_version"
+      ],
+      "title": "IForest",
+      "type": "object"
+    },
+    "Provenance": {
+      "additionalProperties": false,
+      "properties": {
+        "source": {
+          "title": "Source",
+          "type": "string"
+        },
+        "locator": {
+          "title": "Locator",
+          "type": "string"
+        },
+        "quality_flags": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Quality Flags",
+          "type": "array"
+        }
+      },
+      "required": [
+        "source",
+        "locator",
+        "quality_flags"
+      ],
+      "title": "Provenance",
+      "type": "object"
+    },
+    "Rule": {
+      "additionalProperties": false,
+      "properties": {
+        "observed": {
+          "title": "Observed",
+          "type": "number"
+        },
+        "threshold": {
+          "title": "Threshold",
+          "type": "number"
+        },
+        "comparator": {
+                  "title": "Comparator",
+                  "const": ">="
+                },
+                "flagged": {
+                  "title": "Flagged",
+                  "type": "boolean"
+                },
+                "rule_version": {
+                  "title": "Rule Version",
+                  "type": ["string", "null"]
+        }
+      },
+      "required": [
+        "observed",
+        "threshold",
+        "comparator",
+        "flagged",
+        "rule_version"
+      ],
+      "title": "Rule",
+      "type": "object"
+    },
+    "Window": {
+      "additionalProperties": false,
+      "properties": {
+        "start": {
+          "title": "Start",
+          "type": "string"
+        },
+        "end": {
+          "title": "End",
+          "type": ["string", "null"]
+        }
+      },
+      "required": [
+        "start",
+        "end"
+      ],
+      "title": "Window",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "unit_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9_-]+$",
+      "title": "Unit Id",
+      "type": "string"
+    },
+    "stream": {
+      "title": "Stream",
+      "enum": ["log", "metric"]
+    },
+    "unit_kind": {
+      "title": "Unit Kind",
+      "const": "window"
+    },
+    "method": {
+      "title": "Method",
+      "const": "hybrid_or"
+    },
+    "contract_version": {
+      "title": "Contract Version",
+      "const": "mr-ta-dm-candidate-0.2.0"
+    },
+    "canonical_complete": {
+      "title": "Canonical Complete",
+      "const": false
+    },
+    "flagged": {
+      "title": "Flagged",
+      "type": "boolean"
+    },
+    "window": {
+      "$ref": "#/$defs/Window"
+    },
+    "components": {
+      "$ref": "#/$defs/Components"
+    },
+    "evidence_refs": {
+      "minItems": 1,
+      "items": {
+        "type": "string"
+      },
+      "title": "Evidence Refs",
+      "type": "array"
+    },
+    "provenance": {
+      "$ref": "#/$defs/Provenance"
+    }
+  },
+  "required": [
+    "unit_id",
+    "stream",
+    "unit_kind",
+    "method",
+    "contract_version",
+    "canonical_complete",
+    "flagged",
+    "window",
+    "components",
+    "evidence_refs",
+    "provenance"
+  ],
+  "title": "Anomaly",
+  "type": "object"
+}
