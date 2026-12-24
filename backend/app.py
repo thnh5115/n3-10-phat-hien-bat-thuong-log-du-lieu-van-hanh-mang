@@ -246,7 +246,8 @@ def load_public(path: Path = ARTIFACT) -> tuple[dict, ...]:
     return docs
 
 
-def create_app(artifact_path: Path = ARTIFACT, *, query_client=None, point_rule_controls=False) -> FastAPI:
+def create_app(artifact_path: Path = ARTIFACT, *, query_client=None, point_rule_controls=False,
+               schedule_local=False, schedule_state_root=None) -> FastAPI:
     docs = load_public(artifact_path) if query_client is None else ()
     visible = tuple(doc for doc in docs if doc['flagged'])
     real_mode = artifact_path.resolve().parent == REAL_EXPORTS.resolve() and artifact_path.name == 'anomalies.json'
@@ -255,6 +256,10 @@ def create_app(artifact_path: Path = ARTIFACT, *, query_client=None, point_rule_
     app.include_router(router_for(docs, real_mode=real_mode, query_mode=query_client is not None))
     from .w08_point_rule import router_for as point_rule_router
     app.include_router(point_rule_router(controls=point_rule_controls))
+    if schedule_local:
+        from .schedule import ReplayStore, router_for as schedule_router
+        state = schedule_state_root or Path(__file__).resolve().parents[2] / '.n310-schedule-state'
+        app.include_router(schedule_router(ReplayStore(state), controls=point_rule_controls))
 
     @app.get('/health')
     def health():
@@ -300,12 +305,21 @@ def create_app(artifact_path: Path = ARTIFACT, *, query_client=None, point_rule_
 
     @app.get('/static/{filename}')
     def static(filename: str):
-        if filename not in ('app.js', 'styles.css', 'point-rule.js'):
+        names = ('app.js', 'styles.css', 'point-rule.js') + (('schedule.js', 'schedule.css') if schedule_local else ())
+        if filename not in names:
             raise HTTPException(404, detail='Not found')
         path = FRONTEND / filename
         if not path.is_file():
             raise HTTPException(404, detail='Not found')
-        return FileResponse(path, media_type='text/css' if filename == 'styles.css' else 'application/javascript')
+        return FileResponse(path, media_type='text/css' if filename.endswith('.css') else 'application/javascript')
+
+    if schedule_local:
+        @app.get('/schedule')
+        def schedule_page():
+            path = FRONTEND / 'schedule.html'
+            if not path.is_file():
+                raise HTTPException(404, detail='Schedule UI unavailable')
+            return FileResponse(path, media_type='text/html')
 
     return app
 
@@ -321,20 +335,26 @@ def main():
     parser.add_argument('--public-artifact', help='absolute vetted public JSON; default synthetic fixture')
     parser.add_argument('--opensearch-query', action='store_true', help='explicit TLS-backed real index query; requires configured endpoint')
     parser.add_argument('--point-rule-controls', action='store_true', help='enable isolated synthetic positive-control read routes on loopback')
+    parser.add_argument('--schedule-local', action='store_true', help='enable local SQLite replay routes and schedule UI')
+    parser.add_argument('--schedule-state-root', type=Path, help='local project-confined schedule state directory')
     args = parser.parse_args()
     if args.host not in ('127.0.0.1', 'localhost', '::1'):
         parser.error('only loopback bind is allowed; LAN serving requires auth/TLS review')
     if not 1 <= args.port <= 65535:
         parser.error('port must be 1..65535')
+    if args.schedule_state_root is not None and not args.schedule_local:
+        parser.error('--schedule-state-root requires --schedule-local')
     try:
         if args.opensearch_query and args.public_artifact:
             parser.error('file and OpenSearch modes are mutually exclusive')
         if args.opensearch_query:
             from poc.storage.query import reader_from_env
-            serving_app = create_app(query_client=reader_from_env(), point_rule_controls=args.point_rule_controls)
+            serving_app = create_app(query_client=reader_from_env(), point_rule_controls=args.point_rule_controls,
+                                     schedule_local=args.schedule_local, schedule_state_root=args.schedule_state_root)
         else:
             selected = choose_public_artifact(args.public_artifact)
-            serving_app = create_app(selected, point_rule_controls=args.point_rule_controls)
+            serving_app = create_app(selected, point_rule_controls=args.point_rule_controls,
+                                     schedule_local=args.schedule_local, schedule_state_root=args.schedule_state_root)
     except (ValueError, OSError, KeyError) as exc:
         parser.error(f'public source invalid: {type(exc).__name__}')
     import uvicorn
