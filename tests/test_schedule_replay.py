@@ -10,7 +10,7 @@ import sqlite3
 import pytest
 from fastapi.testclient import TestClient
 
-from poc.backend.schedule import ReplayStore, ReplaySpec, ReplayConflict
+from poc.backend.schedule import ReplayStore, ReplaySpec, ReplayConflict, state_root
 from poc.backend.app import create_app
 from poc.ingestion.replay import run_worker
 
@@ -231,3 +231,78 @@ def test_api_missing_registered_source_is_dependency_failure(tmp_path, monkeypat
                        'idempotency_key': 'missing-source', 'speed': 1.0})
     assert result.status_code == 503
     assert 'private path' not in result.text
+
+
+def test_actual_loader_value_error_is_dependency_not_invalid_snapshot(tmp_path, monkeypatch):
+    from poc.ingestion import w08_fixture
+    client = TestClient(create_app(schedule_local=True, schedule_state_root=tmp_path / 'state'))
+    monkeypatch.setattr(w08_fixture, 'ROOT', tmp_path / 'absent')
+    base = '/api/schedule/v1/replays'
+    valid = {'snapshot_id': 'w08-synthetic-v1', 'idempotency_key': 'missing', 'speed': 1.0}
+    unavailable = client.post(base, json=valid)
+    assert unavailable.status_code == 503
+    assert str(tmp_path) not in unavailable.text
+    invalid = client.post(base, json={**valid, 'snapshot_id': 'not-registered'})
+    assert invalid.status_code == 422
+
+
+def test_callback_key_error_rolls_back_and_missing_job_stays_404(tmp_path):
+    store = ReplayStore(tmp_path)
+    job, _ = store.create(ReplaySpec('w08-synthetic-v1', 'key-error', 1))
+    job_id = job['job_id']
+    store.action(job_id, 'start')
+    receipts = []
+    def acknowledge(payload):
+        receipts.append(payload['record_id'])
+        if len(receipts) == 2:
+            raise KeyError('unavailable receipt')
+        return payload['record_id']
+    with pytest.raises(KeyError):
+        store.step(job_id, 3, acknowledge=acknowledge)
+    assert store.get(job_id)['state'] == 'partial_failed'
+    assert store.get(job_id)['counts']['remaining'] == 53
+    assert store.sink_count(job_id) == 0
+    client = TestClient(create_app(schedule_local=True, schedule_state_root=tmp_path))
+    assert client.post('/api/schedule/v1/replays/missing/actions', json={'action': 'step'}).status_code == 404
+    store.action(job_id, 'resume')
+    assert store.step(job_id, 3)['counts']['acked'] == 3
+    assert store.sink_count(job_id) == 3
+
+
+def test_protected_repositories_reject_before_mkdir_and_operator_state_allowed(tmp_path, monkeypatch):
+    project = Path(__file__).resolve().parents[1]
+    main = Path('C:/Users/thnh2k5/project-n3-10/poc')
+    targets = [main, project, main.parent,
+               main / 'reports' / 'no-write', main / '.git' / 'no-write',
+               project / 'reports' / 'no-write', project / 'fixtures' / 'no-write',
+               project / '.git' / 'no-write']
+    original_mkdir = Path.mkdir
+    calls = []
+    def guarded_mkdir(path, *args, **kwargs):
+        if any(path == target for target in targets):
+            calls.append(path)
+            raise AssertionError('protected mkdir attempted')
+        return original_mkdir(path, *args, **kwargs)
+    monkeypatch.setattr(Path, 'mkdir', guarded_mkdir)
+    for target in targets:
+        with pytest.raises(ValueError):
+            state_root(target)
+    assert calls == []
+    assert state_root(tmp_path / 'operator') == tmp_path / 'operator'
+
+
+def test_related_echoes_selected_dataset_and_controls_gate(tmp_path):
+    base = '/api/schedule/v1/related'
+    disabled = TestClient(create_app(schedule_local=True, schedule_state_root=tmp_path))
+    assert disabled.get(base + '?dataset=controls').status_code == 403
+    enabled = TestClient(create_app(schedule_local=True, schedule_state_root=tmp_path,
+                                    point_rule_controls=True))
+    for dataset in ('registered', 'controls'):
+        response = enabled.get(base + '?dataset=' + dataset)
+        assert response.status_code == 200
+        assert response.json()['dataset'] == dataset
+        assert response.json()['related'] == []
+        assert response.json()['reason'] == 'mapping-unavailable'
+    assert enabled.get(base + '?dataset=foreign').status_code == 422
+    assert enabled.get('/api/schedule/v1/templates').status_code == 503
+    assert enabled.get('/api/schedule/v1/groups').status_code == 503

@@ -23,6 +23,12 @@ LIMITATIONS = ['local SQLite only; no OpenSearch', 'manual step or bounded CLI w
 class ReplayConflict(Exception):
     pass
 
+class MissingJob(KeyError):
+    """Only an absent persisted job is a client 404, not a callback failure."""
+
+class RegisteredSourceUnavailable(Exception):
+    """Registered fixture cannot be read or validated."""
+
 
 @dataclass(frozen=True)
 class ReplaySpec:
@@ -38,27 +44,30 @@ class ReplaySpec:
 
 
 def state_root(value):
-    """Reject symlink components and paths escaping the local project/worktree."""
+    """Reject linked ancestors, repository internals and evidence before mkdir."""
     root = Path(value)
     project = Path(__file__).resolve().parents[1]
     workspace = project.parent
     # Worktrees reside inside the project's .n310-worktrees directory.
     if '.n310-worktrees' in workspace.parts:
         workspace = workspace.parents[workspace.parts[::-1].index('.n310-worktrees')]
-    if not root.is_absolute() or not root.resolve().is_relative_to(workspace.resolve()):
+    if not root.is_absolute() or '..' in root.parts or not root.resolve().is_relative_to(workspace.resolve()):
         raise ValueError('state root must be inside project')
-    if '..' in root.parts or any(root.resolve().is_relative_to((project / directory).resolve())
-                                for directory in ('fixtures', 'reports', 'contracts', 'frontend',
-                                                  'ml', 'backend', 'ingestion', 'storage', 'tests', 'dist')):
-        raise ValueError('state root overlaps protected product or evidence')
-    if root.resolve().is_relative_to((workspace / '.git').resolve()):
-        raise ValueError('state root overlaps git metadata')
     relative = root.relative_to(workspace)
     current = workspace
     for part in relative.parts:
         current = current / part
-        if current.is_symlink():
-            raise ValueError('symlink in state root')
+        if current.is_symlink() or current.is_junction():
+            raise ValueError('linked state root component')
+        if part == '.git':
+            raise ValueError('state root overlaps git metadata')
+        # Includes the main checkout and sibling worktrees, not just this module's repo.
+        if ((current.parent / '.git').exists() and part in
+                ('fixtures', 'reports', 'contracts', 'frontend', 'ml', 'backend',
+                 'ingestion', 'storage', 'tests', 'dist', 'public')):
+            raise ValueError('state root overlaps protected product or evidence')
+    if root == workspace or (root / '.git').exists():
+        raise ValueError('state root must not be a repository or workspace root')
     if root.exists() and not root.is_dir():
         raise ValueError('state root is not a directory')
     root.mkdir(parents=True, exist_ok=True)
@@ -108,7 +117,10 @@ class ReplayStore:
 
     def create(self, spec):
         spec.validate()
-        source = load_fixture()
+        try:
+            source = load_fixture()
+        except ValueError as exc:
+            raise RegisteredSourceUnavailable('registered fixture unavailable') from exc
         rows = source['log'] + source['metric']
         manifest = json.dumps({'manifest': source['manifest'], 'rows': rows}, sort_keys=True, allow_nan=False)
         digest = hashlib.sha256(manifest.encode()).hexdigest()
@@ -151,7 +163,7 @@ class ReplayStore:
             con.execute('BEGIN IMMEDIATE')
             row = con.execute('SELECT * FROM jobs WHERE job_id=?', (job_id,)).fetchone()
             if row is None:
-                raise KeyError('job not found')
+                raise MissingJob('job not found')
             state = transitions[action].get(row['state'])
             if state is None:
                 raise ReplayConflict('invalid state transition')
@@ -171,7 +183,7 @@ class ReplayStore:
         with self._connect() as con:
             job = con.execute('SELECT * FROM jobs WHERE job_id=?', (job_id,)).fetchone()
             if job is None:
-                raise KeyError('job not found')
+                raise MissingJob('job not found')
             if not job['offset']:
                 return 0.0
             pair = con.execute('SELECT position,payload FROM rows WHERE job_id=? AND position IN (?,?) ORDER BY position',
@@ -194,7 +206,7 @@ class ReplayStore:
                 con.execute('BEGIN IMMEDIATE')
                 job = con.execute('SELECT * FROM jobs WHERE job_id=?', (job_id,)).fetchone()
                 if job is None:
-                    raise KeyError('job not found')
+                    raise MissingJob('job not found')
                 if job['state'] != 'running':
                     raise ReplayConflict('job not running')
                 batch = con.execute('SELECT * FROM rows WHERE job_id=? AND position>=? ORDER BY position LIMIT ?',
@@ -225,7 +237,7 @@ class ReplayStore:
                 con.execute('UPDATE jobs SET offset=?, acked=acked+?, quarantined=quarantined+?, state=? WHERE job_id=?',
                             (offset, acked, quarantined, state, job_id))
                 return self._job(con.execute('SELECT * FROM jobs WHERE job_id=?', (job_id,)).fetchone())
-        except (KeyError, ReplayConflict):
+        except (MissingJob, ReplayConflict):
             raise
         except Exception:
             with self._connect() as con:
@@ -267,7 +279,10 @@ def router_for(store, *, controls=False):
 
     @router.get('/replays')
     def jobs():
-        return envelope(store.list())
+        try:
+            return envelope(store.list())
+        except (OSError, sqlite3.Error):
+            raise HTTPException(503, detail='Local replay dependency unavailable') from None
 
     @router.post('/replays')
     def create(request: CreateRequest, response: Response):
@@ -277,14 +292,17 @@ def router_for(store, *, controls=False):
             raise HTTPException(409, detail='Idempotency conflict') from None
         except ValueError:
             raise HTTPException(422, detail='Invalid snapshot') from None
-        except (OSError, sqlite3.Error):
+        except (RegisteredSourceUnavailable, OSError, sqlite3.Error):
             raise HTTPException(503, detail='Registered local source unavailable') from None
         response.status_code = 202 if fresh else 200
         return job
 
     @router.get('/replays/{job_id}')
     def get(job_id: str):
-        found = store.get(job_id)
+        try:
+            found = store.get(job_id)
+        except (OSError, sqlite3.Error):
+            raise HTTPException(503, detail='Local replay dependency unavailable') from None
         if found is None:
             raise HTTPException(404, detail='Not found')
         return found
@@ -296,11 +314,11 @@ def router_for(store, *, controls=False):
         try:
             return (store.step(job_id, request.max_records or 1) if request.action == 'step'
                     else store.action(job_id, request.action))
-        except KeyError:
+        except MissingJob:
             raise HTTPException(404, detail='Not found') from None
         except ReplayConflict:
             raise HTTPException(409, detail='Invalid job state') from None
-        except (sqlite3.Error, OSError, RuntimeError, ValueError):
+        except (sqlite3.Error, OSError, RuntimeError, ValueError, KeyError):
             raise HTTPException(503, detail='Local replay dependency unavailable') from None
 
     @router.get('/templates')
@@ -316,6 +334,6 @@ def router_for(store, *, controls=False):
     @router.get('/related')
     def related(dataset: str = Query('registered', pattern='^(registered|controls)$')):
         dataset_checked(dataset)
-        return {**envelope([]), 'related': [], 'reason': 'mapping-unavailable'}
+        return {**envelope([]), 'dataset': dataset, 'related': [], 'reason': 'mapping-unavailable'}
 
     return router
