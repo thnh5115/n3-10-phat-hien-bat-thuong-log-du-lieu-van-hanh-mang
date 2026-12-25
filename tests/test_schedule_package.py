@@ -165,7 +165,8 @@ def test_sidecar_publication_failure_removes_new_archive_without_overwriting(tmp
     with pytest.raises(FileExistsError):
         build_archive(source, target, test_only=True)
     assert side.read_bytes() == b"race sentinel"
-    assert not target.exists()
+    assert target.exists()  # fail-closed may leave an owned partial publication; never rollback by path
+    assert zipfile.is_zipfile(target)
 
 
 def test_sidecar_digest_tampering_is_detected(tmp_path):

@@ -14,8 +14,9 @@ poc/frontend/app.js poc/frontend/index.html poc/frontend/styles.css poc/frontend
 poc/ingestion/__init__.py poc/ingestion/pipeline.py poc/ingestion/w08_fixture.py poc/ingestion/replay.py poc/storage/__init__.py poc/storage/mappings_anomalies.json poc/storage/mappings_logs.json poc/storage/mappings_metrics.json poc/storage/mappings_phase2-public.json poc/storage/opensearch.py poc/storage/query.py poc/ml/__init__.py poc/ml/w08_point_rule.py
 poc/fixtures/w08/logs.jsonl poc/fixtures/w08/metrics.jsonl poc/fixtures/w08_point_controls/logs.jsonl poc/fixtures/w08_point_controls/metrics.jsonl
 poc/deployment/w08/requirements-hashlocked.txt poc/deployment/w08/wheel-manifest.json poc/deployment/schedule/RUNBOOK.md
-poc/tests/test_schedule_replay.py poc/tests/test_schedule_frontend.py poc/tests/schedule_ui.test.js poc/tests/test_backend_api.py poc/tests/test_backend_security.py poc/tests/test_ingestion_pipeline.py poc/tests/test_w08_point_rule_backend.py poc/tests/test_w08_point_rule_build.py poc/tests/test_w08_point_rule_frontend.py poc/tests/test_w08_point_rule_ml.py poc/tests/test_w08_point_rule_qa_contract.py poc/tests/test_w08_qa_e2e_lineage.py poc/tests/test_w08_qa_integrated.py poc/tests/test_w08_storage_fixture.py poc/tests/test_w08_storage_reader.py poc/tests/point_rule_identity.test.js
+poc/tests/test_schedule_replay.py poc/tests/test_schedule_frontend.py poc/tests/schedule_ui.test.js poc/tests/test_backend_api.py poc/tests/test_backend_security.py poc/tests/test_ingestion_pipeline.py poc/tests/test_w08_point_rule_backend.py poc/tests/test_w08_point_rule_frontend.py poc/tests/test_w08_point_rule_ml.py poc/tests/test_w08_point_rule_qa_contract.py poc/tests/test_w08_storage_fixture.py poc/tests/test_w08_storage_reader.py poc/tests/point_rule_identity.test.js poc/tests/test_schedule_package.py
 poc/tools/build_schedule_local.py poc/tools/w08_build_preview.py poc/tools/build_w08_point_rule.py
+poc/frontend/point-rule.js poc/reports/w08/point_rule/runs/registered/cc65ce6e18b3b5908aec4d061c73b076d8d18e6783adeb11e792948f25ddc9b9/manifest.json poc/reports/w08/point_rule/runs/registered/cc65ce6e18b3b5908aec4d061c73b076d8d18e6783adeb11e792948f25ddc9b9/status_ledger.json poc/reports/w08/point_rule/runs/registered/cc65ce6e18b3b5908aec4d061c73b076d8d18e6783adeb11e792948f25ddc9b9/public_projection.json poc/reports/w08/point_rule/runs/controls/7dcc6e4df67611bc1da7c72762922bfa142ef475c7165039b83cbcc1a296b9aa/manifest.json poc/reports/w08/point_rule/runs/controls/7dcc6e4df67611bc1da7c72762922bfa142ef475c7165039b83cbcc1a296b9aa/status_ledger.json poc/reports/w08/point_rule/runs/controls/7dcc6e4df67611bc1da7c72762922bfa142ef475c7165039b83cbcc1a296b9aa/public_projection.json
 '''.split())
 TEST_ALLOWLIST = ('contracts/schedule-local-v1.md', 'backend/schedule.py')
 PEM = re.compile(rb'-----BEGIN (?:RSA |EC |OPENSSH |ENCRYPTED )?PRIVATE KEY-----', re.I)
@@ -36,15 +37,35 @@ def _env(v):
         return len(v.args) <= 2 and (len(v.args) < 2 or isinstance(v.args[1], ast.Constant) and v.args[1].value is None) and all(k.arg == 'default' and isinstance(k.value, ast.Constant) and k.value.value is None for k in v.keywords)
     return False
 
+def _credential_target(target):
+    if isinstance(target, ast.Name): return target.id
+    if isinstance(target, ast.Attribute): return target.attr
+    if isinstance(target, ast.Subscript) and isinstance(target.slice, ast.Constant): return target.slice.value
+    return None
+
 def scan_source(name, data):
     if PEM.search(data): raise PackageError(f'private-key marker rejected: {name}')
     if not name.endswith('.py'):
         if TEXT_SECRET.search(data): raise PackageError(f'credential literal rejected: {name}')
         return
-    for n in ast.walk(ast.parse(data, filename=name)):
+    tree=ast.parse(data, filename=name)
+    for n in ast.walk(tree):
         pairs=[]
-        if isinstance(n, ast.Assign): pairs=[(getattr(t,'id',getattr(t,'attr',None)),n.value) for t in n.targets]
-        elif isinstance(n, ast.AnnAssign): pairs=[(getattr(n.target,'id',getattr(n.target,'attr',None)),n.value)]
+        if isinstance(n, ast.Assign):
+            targets=[]
+            def collect(t):
+                if isinstance(t,(ast.Tuple,ast.List)):
+                    for item in t.elts: collect(item)
+                else: targets.append(t)
+            for target in n.targets: collect(target)
+            pairs=[(_credential_target(t),n.value) for t in targets]
+        elif isinstance(n, ast.AnnAssign): pairs=[(_credential_target(n.target),n.value)]
+        elif isinstance(n, ast.NamedExpr): pairs=[(_credential_target(n.target),n.value)]
+        elif isinstance(n, (ast.FunctionDef,ast.AsyncFunctionDef,ast.Lambda)):
+            args=n.args
+            positional=list(args.posonlyargs)+list(args.args)
+            pairs.extend((a.arg,v) for a,v in zip(positional[-len(args.defaults):] if args.defaults else (),args.defaults))
+            pairs.extend((a.arg,v) for a,v in zip(args.kwonlyargs,args.kw_defaults) if v is not None)
         elif isinstance(n, ast.Call): pairs=[(k.arg,k.value) for k in n.keywords]
         elif isinstance(n, ast.Dict): pairs=[(k.value,v) for k,v in zip(n.keys,n.values) if isinstance(k,ast.Constant)]
         for key,val in pairs:
@@ -56,8 +77,8 @@ def _valid(name):
 
 def _files(root, names):
     root=Path(root)
-    if root.is_junction(): raise PackageError('root junction/reparse point rejected')
-    root=Path(root).resolve(strict=True)
+    if root.is_symlink() or root.is_junction(): raise PackageError('root symlink/reparse point rejected')
+    root=root.resolve(strict=True)
     if any(n.casefold()=='package-manifest.json' for n in names): raise PackageError('reserved manifest member in source allowlist')
     canonical=[n.casefold() for n in names]
     if len(canonical)!=len(set(canonical)): raise PackageError('duplicate or canonical alias allowlist path')
@@ -79,7 +100,7 @@ def _files(root, names):
 
 def build_archive(source_root, output, *, test_only=False):
     root=Path(source_root)
-    if root.is_junction(): raise PackageError('root junction/reparse point rejected')
+    if root.is_symlink() or root.is_junction(): raise PackageError('root symlink/reparse point rejected')
     root=root.resolve(strict=True); output=Path(output)
     if not output.parent.exists(): raise PackageError('output parent must already exist')
     parent=output.parent.resolve(strict=True)
@@ -90,8 +111,8 @@ def build_archive(source_root, output, *, test_only=False):
     if output.suffix.lower()!='.zip' or output.exists() or output.is_symlink() or side.exists() or side.is_symlink(): raise PackageError('new .zip and sidecar required; refusing overwrite')
     manifest={'format':'schedule-local-preview-v1','test_only':bool(test_only),'files':[{'path':n,'size':len(b),'sha256':hashlib.sha256(b).hexdigest()} for n,b in files]}
     payload=json.dumps(manifest,sort_keys=True,separators=(',',':')).encode()+b'\n'
-    fd,tmpname=tempfile.mkstemp(prefix='.schedule-package-',suffix='.tmp',dir=parent); os.close(fd); tmp=Path(tmpname)
-    published_identity=None; side_identity=None; stmp=None
+    fd,tmpname=tempfile.mkstemp(prefix='.schedule-package-',suffix='.tmp',dir=parent); tmp_info=os.fstat(fd); os.close(fd); tmp=Path(tmpname)
+    owned_archive=(tmp_info.st_dev,tmp_info.st_ino); owned_side=None; stmp=None
     try:
         with zipfile.ZipFile(tmp,'w',zipfile.ZIP_DEFLATED,compresslevel=9) as z:
             for n,b in [*files,('PACKAGE-MANIFEST.json',payload)]:
@@ -106,29 +127,32 @@ def build_archive(source_root, output, *, test_only=False):
             if parsed!=manifest: raise PackageError('manifest/archive validation failed')
             for row in parsed['files']:
                 if hashlib.sha256(z.read(row['path'])).hexdigest()!=row['sha256']: raise PackageError('manifest source digest mismatch')
-        side_payload=json.dumps({'archive_sha256':hashlib.sha256(tmp.read_bytes()).hexdigest(),'source_manifest_sha256':hashlib.sha256(payload).hexdigest()},sort_keys=True,separators=(',',':')).encode()+b'\n'
-        os.link(tmp,output); published_identity=(output.stat().st_dev,output.stat().st_ino); tmp.unlink()
-        fd,stmpname=tempfile.mkstemp(prefix='.schedule-manifest-',suffix='.tmp',dir=parent); stmp=Path(stmpname)
+        archive_digest=hashlib.sha256(tmp.read_bytes()).hexdigest()
+        side_payload=json.dumps({'archive_sha256':archive_digest,'source_manifest_sha256':hashlib.sha256(payload).hexdigest()},sort_keys=True,separators=(',',':')).encode()+bytes([10])
+        tmp_info=tmp.lstat()
+        if (tmp_info.st_dev,tmp_info.st_ino)!=owned_archive: raise PackageError('archive temporary identity changed')
+        os.link(tmp,output)
+        out_info=output.lstat()
+        if not stat.S_ISREG(out_info.st_mode) or (out_info.st_dev,out_info.st_ino)!=owned_archive: raise FileExistsError('archive publication identity changed')
+        fd,stmpname=tempfile.mkstemp(prefix='.schedule-manifest-',suffix='.tmp',dir=parent); side_info=os.fstat(fd); stmp=Path(stmpname)
+        owned_side=(side_info.st_dev,side_info.st_ino)
         with os.fdopen(fd,'wb') as f: f.write(side_payload)
-        os.link(stmp,side); side_identity=(side.stat().st_dev,side.stat().st_ino); os.unlink(stmp)
+        os.link(stmp,side)
+        side_info=side.lstat()
+        if not stat.S_ISREG(side_info.st_mode) or (side_info.st_dev,side_info.st_ino)!=owned_side: raise PackageError('sidecar publication identity changed')
+        if hashlib.sha256(output.read_bytes()).hexdigest()!=archive_digest: raise PackageError('published archive digest mismatch')
+        if side.read_bytes()!=side_payload: raise PackageError('published sidecar bytes mismatch')
+        verify_sidecar(output,side,payload)
     except Exception:
-        if side_identity is not None and side.exists():
-            try:
-                info=side.stat()
-                if (info.st_dev,info.st_ino)==side_identity: side.unlink()
-            except OSError: pass
-        if published_identity is not None and output.exists():
-            try:
-                info=output.stat()
-                if (info.st_dev,info.st_ino)==published_identity: output.unlink()
-            except OSError: pass
-        try: tmp.unlink()
-        except OSError: pass
-        if stmp is not None:
-            try: stmp.unlink()
-            except OSError: pass
+        # Fail closed: do not unlink by path after a race; published or temporary
+        # names may now refer to a replacement. Leave them for operator review.
         raise
-    return {'archive':str(output),'members':len(files)+1,'sha256':hashlib.sha256(output.read_bytes()).hexdigest(),'test_only':bool(test_only)}
+    for temporary,owned in ((tmp,owned_archive),(stmp,owned_side)):
+        if temporary is None or owned is None: continue
+        info=temporary.lstat()
+        if stat.S_ISREG(info.st_mode) and (info.st_dev,info.st_ino)==owned:
+            temporary.unlink()
+    return {'archive':str(output),'members':len(files)+1,'sha256':archive_digest,'test_only':bool(test_only)}
 
 def verify_sidecar(archive, sidecar, source_manifest):
     try:
