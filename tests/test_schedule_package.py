@@ -5,7 +5,15 @@ import zipfile
 
 import pytest
 
-from tools.build_schedule_local import build_archive, PackageError, _files, scan_source, TEST_ALLOWLIST
+from poc.tools.build_schedule_local import build_archive, PackageError, _files, scan_source, TEST_ALLOWLIST
+
+
+def test_runbook_binds_node_to_extracted_virtualenv_before_node_commands():
+    runbook = Path(__file__).parents[1] / "deployment" / "schedule" / "RUNBOOK.md"
+    text = runbook.read_text(encoding="utf-8")
+    binding = 'set "N310_TEST_PYTHON=%CD%\\.venv\\Scripts\\python.exe"'
+    assert binding in text
+    assert text.index(binding) < text.index("node --test poc\\tests\\schedule_ui.test.js")
 
 
 def toy_tree(root: Path):
@@ -32,7 +40,7 @@ def test_build_is_deterministic_and_manifest_hashes_match(tmp_path):
                 assert hashlib.sha256(z.read(row["path"])).hexdigest() == row["sha256"]
         assert z.testzip() is None
     assert a.with_suffix(".zip.manifest.json").exists()
-    from tools.build_schedule_local import verify_sidecar
+    from poc.tools.build_schedule_local import verify_sidecar
     assert verify_sidecar(a, a.with_suffix(".zip.manifest.json"), source_manifest)
 
 
@@ -83,7 +91,7 @@ def test_secret_scanner_accepts_environment_reference():
 
 
 def test_member_validation_rejects_windows_drive_and_traversal(tmp_path):
-    from tools.build_schedule_local import _valid
+    from poc.tools.build_schedule_local import _valid
     for name in ("C:/secrets.txt", "../escape.txt", "poc\\outside"):
         with pytest.raises(PackageError):
             _valid(name)
@@ -110,7 +118,7 @@ def test_secret_scanner_accepts_only_os_environment_references():
 
 
 def test_member_validation_rejects_ads_reserved_and_noncanonical_aliases(tmp_path):
-    from tools.build_schedule_local import _valid
+    from poc.tools.build_schedule_local import _valid
     for name in ("safe/stream:secret", "a//b", "a/./b"):
         with pytest.raises(PackageError):
             _valid(name)
@@ -136,7 +144,7 @@ def test_rejects_junction_components_and_root_before_resolving(tmp_path, monkeyp
 
 
 def test_source_total_size_is_bounded(tmp_path, monkeypatch):
-    import tools.build_schedule_local as packager
+    import poc.tools.build_schedule_local as packager
     source = tmp_path / "src"
     source.mkdir()
     toy_tree(source)
@@ -146,7 +154,7 @@ def test_source_total_size_is_bounded(tmp_path, monkeypatch):
 
 
 def test_sidecar_publication_failure_removes_new_archive_without_overwriting(tmp_path, monkeypatch):
-    import tools.build_schedule_local as packager
+    import poc.tools.build_schedule_local as packager
     source = tmp_path / "src"
     source.mkdir()
     toy_tree(source)
@@ -170,7 +178,7 @@ def test_sidecar_publication_failure_removes_new_archive_without_overwriting(tmp
 
 
 def test_sidecar_digest_tampering_is_detected(tmp_path):
-    from tools.build_schedule_local import verify_sidecar
+    from poc.tools.build_schedule_local import verify_sidecar
     archive = tmp_path / "out.zip"
     archive.write_bytes(b"archive sentinel")
     side = tmp_path / "out.zip.manifest.json"

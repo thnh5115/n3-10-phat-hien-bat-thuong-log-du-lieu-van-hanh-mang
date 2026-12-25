@@ -28,6 +28,8 @@ Use only the included `poc\deployment\w08\requirements-hashlocked.txt` as the co
 Use the explicitly created interpreter; run the complete packaged portable suite without deselection. The three nonportable historical/LAB suites (`test_w08_point_rule_build.py`, `test_w08_qa_e2e_lineage.py`, `test_w08_qa_integrated.py`) are intentionally omitted and are not represented as passing; the two historical failures remain unchanged. This selection does not claim full project suite acceptance.
 
 ```cmd
+set "N310_TEST_PYTHON=%CD%\.venv\Scripts\python.exe"
+.venv\Scripts\python.exe -c "import sys; assert sys.version_info[:3] == (3,12,13); print(sys.executable)"
 .venv\Scripts\python.exe -m pytest poc\tests -q
 node --test poc\tests\schedule_ui.test.js poc\tests\point_rule_identity.test.js
 ```
