@@ -1,5 +1,25 @@
 # W08 registered live pipeline
 
+## Upgrade checkpoint — pending independent QA
+
+The new source launcher requires the already configured source workspace:
+`poc/backend/.venv/Scripts/python.exe -B -m poc.tools.demo_local --state-root <new-absolute-project-state> --duration 180`.
+It checks readiness, runs the live receipt pipeline, serves /schedule and stops
+only a node it started, retaining data. An existing managed node is retained.
+The duration is bounded. This does not provision software or credentials.
+
+`python -B -m poc.tools.check_w08_release --output <new-empty-project-directory>`
+uses that selected interpreter, the explicit product test list, Node and source
+hashes. Optional `--base-url http://127.0.0.1:<port>` checks the live demo routes.
+For clean delivery, run from the new extract with the verified fresh interpreter
+after source QA and build; this command alone is not independent artifact QA.
+
+Expected demo: registered26templates/0groups; controls6templates/2groups plus
+1unknown-timezone detection; LAB4pairs/8records. Live journal has52 durable ACKs
+and fresh readback; console jobs remainLOCAL_SQLITE. Quality reasons and source
+IDs are separately visible. Browser390px and keyboard checks remain required
+for the newly added status panel/evidence links before acceptance.
+
 This source preview uses the approved registered synthetic fixture and rule B.
 It contains no credential, key, OpenSearch binary, private labels or model.
 The existing external local OpenSearch node must already contain the registered

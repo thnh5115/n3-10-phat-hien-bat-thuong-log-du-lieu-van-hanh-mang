@@ -43,7 +43,7 @@ class ReplaySpec:
             raise ValueError('speed out of range')
 
 
-def state_root(value):
+def state_root(value, *, create=True):
     """Reject linked ancestors, repository internals and evidence before mkdir."""
     root = Path(value)
     project = Path(__file__).resolve().parents[1]
@@ -73,16 +73,20 @@ def state_root(value):
         raise ValueError('state root must not be a repository or workspace root')
     if root.exists() and not root.is_dir():
         raise ValueError('state root is not a directory')
-    root.mkdir(parents=True, exist_ok=True)
+    if create:
+        root.mkdir(parents=True, exist_ok=True)
     return root
 
 
 class ReplayStore:
-    def __init__(self, root):
-        self.root = state_root(root)
+    def __init__(self, root, *, readonly=False):
+        self.root = state_root(root, create=not readonly)
         self.db = self.root / 'schedule-v1.sqlite3'
+        self.readonly = readonly
         if self.db.is_symlink():
             raise ValueError('unsafe database file')
+        if readonly:
+            return
         with self._connect() as con:
             con.executescript('''
                 CREATE TABLE IF NOT EXISTS jobs (
@@ -103,7 +107,8 @@ class ReplayStore:
             ''')
 
     def _connect(self):
-        con = sqlite3.connect(self.db, timeout=5)
+        con = (sqlite3.connect(self.db.as_uri()+'?mode=ro', uri=True, timeout=5) if self.readonly
+               else sqlite3.connect(self.db, timeout=5))
         con.row_factory = sqlite3.Row
         con.execute('PRAGMA busy_timeout=5000')
         return con
@@ -149,6 +154,37 @@ class ReplayStore:
         with self._connect() as con:
             row = con.execute('SELECT * FROM jobs WHERE job_id=?', (job_id,)).fetchone()
             return self._job(row) if row else None
+
+    def verify_snapshot(self, job_id, spec):
+        """Validate persisted identity, ordered input and progress before live reuse."""
+        spec.validate()
+        source=load_fixture()
+        rows=source['log']+source['metric']
+        manifest=json.dumps({'manifest':source['manifest'],'rows':rows},sort_keys=True,allow_nan=False)
+        digest=hashlib.sha256(manifest.encode()).hexdigest()
+        config=json.dumps({'snapshot_id':spec.snapshot_id,'speed':spec.speed,'config_version':CONFIG_VERSION},sort_keys=True)
+        run=hashlib.sha256((digest+config).encode()).hexdigest()
+        expected_id=hashlib.sha256((run+'\0'+spec.idempotency_key).encode()).hexdigest()[:32]
+        with self._connect() as con:
+            job=con.execute('SELECT * FROM jobs WHERE job_id=?',(job_id,)).fetchone()
+            if job is None or job_id!=expected_id or any(job[k]!=v for k,v in
+                    {'idem':spec.idempotency_key,'spec':config,'snapshot_digest':digest,'run_id':run,'input_count':len(rows)}.items()):
+                raise ValueError('persisted replay identity mismatch')
+            stored=con.execute('SELECT position,record_id,payload FROM rows WHERE job_id=? ORDER BY position',(job_id,)).fetchall()
+            expected=[(i,r['record_id'],json.dumps(r,sort_keys=True,allow_nan=False)) for i,r in enumerate(rows)]
+            if [tuple(r) for r in stored]!=expected:
+                raise ValueError('persisted replay input mismatch')
+            offset=job['offset']
+            if type(offset) is not int or not 0<=offset<=len(rows) or job['state'] not in ('queued','running','paused','partial_failed','completed','cancelled'):
+                raise ValueError('persisted replay progress invalid')
+            ack={r['record_id']:p for i,rid,p in expected[:offset] for r in [rows[i]] if r['event_time'] is not None}
+            quarantine={r['record_id']:'timezone-unknown' for r in rows[:offset] if r['event_time'] is None}
+            actual=dict(con.execute('SELECT record_id,payload FROM sink WHERE job_id=?',(job_id,)))
+            q=dict(con.execute('SELECT record_id,reason FROM quarantine WHERE job_id=?',(job_id,)))
+            if (actual!=ack or q!=quarantine or job['acked']!=len(ack) or job['quarantined']!=len(quarantine)
+                    or (job['state']=='completed')!=(offset==len(rows)) or job['state']=='queued' and offset):
+                raise ValueError('persisted replay counts or sink mismatch')
+            return self._job(job)
 
     def list(self):
         with self._connect() as con:

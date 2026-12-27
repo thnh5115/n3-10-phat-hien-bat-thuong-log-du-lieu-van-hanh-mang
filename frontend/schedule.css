@@ -53,3 +53,5 @@ button:disabled { opacity:.48; cursor:not-allowed; }
 footer { border-top:1px solid var(--line); padding:28px 0 45px; color:var(--sub); }
 @media (max-width: 900px) { .hero, .layout { grid-template-columns:1fr; } }
 @media (max-width: 600px) { .hero { padding-top:32px; } .shell { padding-inline:16px; } .brand { gap:10px; flex-wrap:wrap; padding-block:12px; } .environment { margin-left:0; width:100%; } .form-grid, .facts { grid-template-columns:1fr; } .section-head { display:block; } .section-head span { display:block; margin-top:4px; } .action-bar { display:grid; grid-template-columns:1fr 1fr; } .action-bar button { overflow-wrap: anywhere; } }
+
+.derived-items > p { overflow-wrap: anywhere; }

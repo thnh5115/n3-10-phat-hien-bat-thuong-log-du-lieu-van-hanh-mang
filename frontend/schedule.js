@@ -154,7 +154,15 @@
         }
         if(snapshots.children.length) snapshots.value=snapshots.children[0].value;
         text('capability-status',snapshots.children.length ? 'Có snapshot đã đăng ký.' : 'Không có snapshot đã đăng ký; không thể tạo job.');
-      } catch(err) { if(op.live()) text('capability-status',`Không xác minh được API: ${err.message}`); }
+      } catch(err) { if(op.live()) {
+        text('capability-status',`Không xác minh được API: ${err.message}`);
+        if(root?.W08Status)try{
+          const r=await fetch(base+'/status',{signal:op.signal});const status=root.W08Status.validateStatus(await r.json());
+          if(!r.ok||!op.live())return;
+          derivedIdentity=Object.fromEntries(Object.entries(status.components).filter(([name,c])=>c.status==='ready').map(([name,c])=>[name,{run_id:c.run_id,source_binding:c.source_binding}]));
+          text('capability-status','Một số thành phần không sẵn sàng; dataset độc lập đã xác minh vẫn có thể xem.');
+        }catch(ignore){}
+      } }
     }
     function renderDerived(id, data) {
       const container=el(id); container.replaceChildren();
@@ -163,7 +171,7 @@
         container.append(node('p',id==='related' ? `Không có liên kết; lý do: ${value(data.reason)}. Không suy diễn RCA.` :
           id==='groups' ? 'Không có nhóm trong dataset này; không suy ra hệ thống bình thường.' : 'Không có assignment mẫu trong dataset này.'));
         if(id==='groups') for(const row of (data.ungrouped || []))
-          container.append(node('p',`Không gộp detection ${value(row.detection_id)}: ${value(row.reason)}`));
+          { const p=node('p',`Không gộp detection ${value(row.detection_id)}: ${value(row.reason)}`); const a=node('a','Mở evidence'); a.href=base+'/record/'+encodeURIComponent(data.dataset)+'/'+encodeURIComponent(row.detection_id);p.append(a);container.append(p); }
         return;
       }
       for(const item of items) {
@@ -172,10 +180,15 @@
           id==='groups' ? ['group_id','member_detection_ids','policy_version','source_id','run_id','entity','stream','method','reason'] :
           ['relation','evidence_refs','map_version','source_id','run_id'];
         for(const field of fields) if(item[field] !== undefined) row.append(node('p',`${field}: ${Array.isArray(item[field])?item[field].join(', '):value(item[field])}`));
+        const refs=id==='groups' ? item.member_detection_ids : id==='related' ? item.evidence_refs : [item.record_id];
+        for(const ref of (refs || [])) if(typeof ref==='string' && ref && ref.length<256) {
+          const link=node('a','Mở evidence: '+ref);link.href=base+'/record/'+encodeURIComponent(data.dataset)+'/'+encodeURIComponent(ref);
+          row.append(link);
+        }
         container.append(row);
       }
       if(id==='groups') for(const row of (data.ungrouped || []))
-        container.append(node('p',`Không gộp detection ${value(row.detection_id)}: ${value(row.reason)}`));
+        { const p=node('p',`Không gộp detection ${value(row.detection_id)}: ${value(row.reason)}`); const a=node('a','Mở evidence'); a.href=base+'/record/'+encodeURIComponent(data.dataset)+'/'+encodeURIComponent(row.detection_id);p.append(a);container.append(p); }
     }
     function verifyDerived(results, dataset) {
       const names=['templates','groups','related'];

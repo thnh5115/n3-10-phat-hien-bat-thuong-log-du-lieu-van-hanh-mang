@@ -19,13 +19,18 @@ poc/frontend/schedule.html poc/frontend/schedule.js poc/frontend/schedule.css
 poc/tests/test_backend_schedule_lab.py poc/tests/test_schedule_lab.py
 poc/tests/test_schedule_frontend.py poc/tests/schedule_ui.test.js'''.split()
 
+UPGRADES = '''poc/backend/upgrade_status.py poc/backend/pipeline_status.py
+poc/storage/pipeline_journal.py poc/frontend/upgrade-status.js
+poc/tools/demo_local.py poc/tools/check_w08_release.py
+poc/tests/test_backend_upgrades.py'''.split()
+
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output',required=True,type=Path)
     args=parser.parse_args()
     # Explicit source scope, including the newly authorized UI/LAB integration.
-    packager.ALLOWLIST=tuple((*BASE,*EXTRA,*UI_LAB))
+    packager.ALLOWLIST=tuple((*BASE,*EXTRA,*UI_LAB,*UPGRADES))
     result=packager.build_archive(Path(__file__).resolve().parents[2],args.output)
     print(result)
 

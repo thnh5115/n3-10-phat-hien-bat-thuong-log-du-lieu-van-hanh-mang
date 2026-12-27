@@ -247,7 +247,7 @@ def load_public(path: Path = ARTIFACT) -> tuple[dict, ...]:
 
 
 def create_app(artifact_path: Path = ARTIFACT, *, query_client=None, point_rule_controls=False,
-               schedule_local=False, schedule_state_root=None, w08_snapshot_reader=None, schedule_lab=False) -> FastAPI:
+               schedule_local=False, schedule_state_root=None, w08_snapshot_reader=None, schedule_lab=False, pipeline_state_root=None) -> FastAPI:
     if schedule_lab and not schedule_local:
         raise ValueError('schedule lab requires schedule local')
     if w08_snapshot_reader is not None:
@@ -287,6 +287,9 @@ def create_app(artifact_path: Path = ARTIFACT, *, query_client=None, point_rule_
         else:
             derived = None
         app.include_router(schedule_router(ReplayStore(state), controls=point_rule_controls,derivations=derived))
+        if derived is not None:
+            from .upgrade_status import router_for as upgrade_router
+            app.include_router(upgrade_router(derived,pipeline_state_root,w08_snapshot_reader))
 
     @app.get('/health')
     def health():
@@ -346,7 +349,7 @@ def create_app(artifact_path: Path = ARTIFACT, *, query_client=None, point_rule_
 
     @app.get('/static/{filename}')
     def static(filename: str):
-        names = ('app.js', 'styles.css', 'point-rule.js') + (('schedule.js', 'schedule.css') if schedule_local else ())
+        names = ('app.js', 'styles.css', 'point-rule.js') + (('schedule.js', 'schedule.css', 'upgrade-status.js') if schedule_local else ())
         if filename not in names:
             raise HTTPException(404, detail='Not found')
         path = FRONTEND / filename
@@ -382,6 +385,7 @@ def main():
     parser.add_argument('--schedule-local', action='store_true', help='enable local SQLite replay routes and schedule UI')
     parser.add_argument('--schedule-lab', action='store_true', help='enable registered development templates/groups and PUBLIC_SYNTHETIC lab')
     parser.add_argument('--schedule-state-root', type=Path, help='local project-confined schedule state directory')
+    parser.add_argument('--pipeline-state-root',type=Path,help='fixed operator-selected live pipeline journal')
     args = parser.parse_args()
     if args.host not in ('127.0.0.1', 'localhost', '::1'):
         parser.error('only loopback bind is allowed; LAN serving requires auth/TLS review')
@@ -401,15 +405,15 @@ def main():
         if args.w08_opensearch:
             from poc.storage.w08_snapshot import local_reader
             serving_app = create_app(w08_snapshot_reader=local_reader(args.w08_ca_file, args.w08_secret_file), point_rule_controls=args.point_rule_controls,
-                                     schedule_local=args.schedule_local, schedule_state_root=args.schedule_state_root, schedule_lab=args.schedule_lab)
+                                     schedule_local=args.schedule_local, schedule_state_root=args.schedule_state_root, schedule_lab=args.schedule_lab, pipeline_state_root=args.pipeline_state_root)
         elif args.opensearch_query:
             from poc.storage.query import reader_from_env
             serving_app = create_app(query_client=reader_from_env(), point_rule_controls=args.point_rule_controls,
-                                     schedule_local=args.schedule_local, schedule_state_root=args.schedule_state_root, schedule_lab=args.schedule_lab)
+                                     schedule_local=args.schedule_local, schedule_state_root=args.schedule_state_root, schedule_lab=args.schedule_lab, pipeline_state_root=args.pipeline_state_root)
         else:
             selected = choose_public_artifact(args.public_artifact)
             serving_app = create_app(selected, point_rule_controls=args.point_rule_controls,
-                                     schedule_local=args.schedule_local, schedule_state_root=args.schedule_state_root, schedule_lab=args.schedule_lab)
+                                     schedule_local=args.schedule_local, schedule_state_root=args.schedule_state_root, schedule_lab=args.schedule_lab, pipeline_state_root=args.pipeline_state_root)
     except (ValueError, OSError, KeyError) as exc:
         parser.error(f'public source invalid: {type(exc).__name__}')
     import uvicorn

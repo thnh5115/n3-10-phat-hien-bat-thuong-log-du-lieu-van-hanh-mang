@@ -58,13 +58,14 @@ def _safelisted(document, properties):
 
 class OpenSearchWriter:
     def __init__(self, url, *, username=None, password=None, ca_file=None,
-                 timeout=5, retries=2, transport=None):
+                 timeout=5, retries=2, transport=None, strict_ack=False):
         self.url = _endpoint(url)
         if bool(username) != bool(password):
             raise ValueError('username and password must be supplied together')
         if not (0 < timeout <= 30 and isinstance(retries, int) and 0 <= retries <= 3):
             raise ValueError('invalid timeout or retry bound')
         self.timeout, self.retries = timeout, retries
+        self.strict_ack = strict_ack
         self.transport = transport or urlopen
         self.context = ssl.create_default_context(cafile=ca_file)
         self.auth = ('Basic ' + base64.b64encode(f'{username}:{password}'.encode()).decode()
@@ -122,6 +123,11 @@ class OpenSearchWriter:
                     raise StorageError('invalid bulk acknowledgement')
                 failed = []
                 for doc, item in zip(pending, items):
+                    if self.strict_ack and (type(item) is not dict or set(item)!={'index'}
+                            or type(item['index']) is not dict or item['index'].get('_id')!=doc[0]
+                            or item['index'].get('_index')!=index or 'error' in item['index']
+                            or item['index'].get('_shards',{}).get('failed',0)!=0):
+                        raise StorageError('bulk acknowledgement identity mismatch')
                     status = item.get('index', {}).get('status') if type(item) is dict else None
                     if type(status) is not int:
                         raise StorageError('invalid bulk item status')
