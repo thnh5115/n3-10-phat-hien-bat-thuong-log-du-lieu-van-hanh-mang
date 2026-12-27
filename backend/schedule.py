@@ -57,15 +57,17 @@ def state_root(value):
     current = workspace
     for part in relative.parts:
         current = current / part
+        if part.endswith(('.', ' ')) or ':' in part:
+            raise ValueError('unsafe state path alias')
         if current.is_symlink() or current.is_junction():
             raise ValueError('linked state root component')
-        if part == '.git':
+        if part.casefold() == '.git':
             raise ValueError('state root overlaps git metadata')
         # Includes the main checkout and sibling worktrees, not just this module's repo.
-        if ((current.parent == project or (current.parent / '.git').exists()) and part in
+        if ((current.parent == project or (current.parent / '.git').exists()) and part.casefold() in
                 ('fixtures', 'reports', 'contracts', 'frontend', 'ml', 'backend',
                  'ingestion', 'storage', 'tests', 'dist', 'public', 'tools', 'deployment',
-                 'datasets', 'data_registry')):
+                 'datasets', 'data_registry', '.phase2-opensearch')):
             raise ValueError('state root overlaps protected product or evidence')
     if root == workspace or root == project or (root / '.git').exists():
         raise ValueError('state root must not be a repository or workspace root')
