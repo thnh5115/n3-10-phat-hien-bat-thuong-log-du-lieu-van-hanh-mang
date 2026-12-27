@@ -62,11 +62,12 @@ def state_root(value):
         if part == '.git':
             raise ValueError('state root overlaps git metadata')
         # Includes the main checkout and sibling worktrees, not just this module's repo.
-        if ((current.parent / '.git').exists() and part in
+        if ((current.parent == project or (current.parent / '.git').exists()) and part in
                 ('fixtures', 'reports', 'contracts', 'frontend', 'ml', 'backend',
-                 'ingestion', 'storage', 'tests', 'dist', 'public')):
+                 'ingestion', 'storage', 'tests', 'dist', 'public', 'tools', 'deployment',
+                 'datasets', 'data_registry')):
             raise ValueError('state root overlaps protected product or evidence')
-    if root == workspace or (root / '.git').exists():
+    if root == workspace or root == project or (root / '.git').exists():
         raise ValueError('state root must not be a repository or workspace root')
     if root.exists() and not root.is_dir():
         raise ValueError('state root is not a directory')
