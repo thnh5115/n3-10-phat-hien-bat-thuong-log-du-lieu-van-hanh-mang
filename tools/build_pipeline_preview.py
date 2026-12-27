@@ -18,7 +18,7 @@ def main():
     parser.add_argument('--output',required=True,type=Path)
     args=parser.parse_args()
     # Explicit reviewed source scope. Incomplete LAB/UI branches are not copied.
-    packager.ALLOWLIST=tuple(dict.fromkeys((*BASE,*EXTRA)))
+    packager.ALLOWLIST=tuple((*BASE,*EXTRA))
     result=packager.build_archive(Path(__file__).resolve().parents[2],args.output)
     print(result)
 
