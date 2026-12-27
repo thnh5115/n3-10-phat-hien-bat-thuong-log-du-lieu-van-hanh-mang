@@ -92,6 +92,7 @@
       const health = await getJson('/health', state.listRequest.signal);
       if (sequence !== state.sequence) return;
       scopedMode(health?.data_mode ?? health?.mode);
+      if ($('storage-origin')) $('storage-origin').textContent = health?.storage_backend === 'OPENSEARCH' ? 'OpenSearch local · TLS · snapshot đã xác minh.' : 'Snapshot tệp local; chưa xác nhận OpenSearch live.';
     } catch (error) {
       if (sequence !== state.sequence || error.name === 'AbortError') return;
       scopedMode(null);
@@ -349,7 +350,7 @@
         || data.has_more !== (typeof data.next_cursor === 'string' && data.next_cursor.length > 0))
         throw new Error('Phản hồi phân trang/contract không đúng định dạng');
       const mode = data.data_mode;
-      $('explorer-mode').textContent = Object.hasOwn(origins, mode) ? origins[mode] : 'Chế độ nguồn chưa xác minh';
+      $('explorer-mode').textContent = (Object.hasOwn(origins, mode) ? origins[mode] : 'Chế độ nguồn chưa xác minh') + (data.storage_backend === 'OPENSEARCH' ? ' · OpenSearch local' : '');
       const items = data.items;
       if (items.some((item) => !item || typeof (explorer.view === 'anomalies' ? item.unit_id : item.record_id) !== 'string'))
         throw new Error('ID bản ghi không đúng định dạng');

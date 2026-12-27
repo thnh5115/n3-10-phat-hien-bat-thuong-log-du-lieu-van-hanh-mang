@@ -42,7 +42,7 @@ def _cursor_encode(signature, offset):
                                                separators=(',', ':')).encode()).decode().rstrip('=')
 
 
-def router_for(docs, *, real_mode=False, query_mode=False):
+def router_for(docs, *, real_mode=False, query_mode=False, snapshot_reader=None):
     router = APIRouter(prefix='/api/w08')
     if query_mode:
         logs, metrics, anomalies = (), (), ()
@@ -60,6 +60,14 @@ def router_for(docs, *, real_mode=False, query_mode=False):
             registry.setdefault(ref, None)  # registered anomaly ref without safe record lineage
 
     def available():
+        nonlocal logs, metrics, registry
+        if snapshot_reader is not None:
+            try:
+                fixture = snapshot_reader.read_fixture()
+                logs, metrics = fixture['log'], fixture['metric']
+                registry = {r['evidence_ref']:r for r in (*logs,*metrics)}
+            except Exception:
+                raise HTTPException(503, detail='Registered W08 live storage unavailable') from None
         if query_mode:
             raise HTTPException(503, detail='W08 explorer unavailable in live-query mode')
 
@@ -71,7 +79,8 @@ def router_for(docs, *, real_mode=False, query_mode=False):
         more = offset + len(portion) < len(rows)
         return {'items': portion, 'contract_version': VERSION, 'data_mode': data_mode,
                 'next_cursor': _cursor_encode(signature, offset + len(portion)) if more else None,
-                'has_more': more, 'total': len(rows)}
+                'has_more': more, 'total': len(rows),
+                **({'storage_backend':'OPENSEARCH'} if snapshot_reader is not None else {})}
 
     def interval(start, end):
         a, b = _time(start), _time(end)

@@ -247,15 +247,24 @@ def load_public(path: Path = ARTIFACT) -> tuple[dict, ...]:
 
 
 def create_app(artifact_path: Path = ARTIFACT, *, query_client=None, point_rule_controls=False,
-               schedule_local=False, schedule_state_root=None) -> FastAPI:
+               schedule_local=False, schedule_state_root=None, w08_snapshot_reader=None) -> FastAPI:
     docs = load_public(artifact_path) if query_client is None else ()
     visible = tuple(doc for doc in docs if doc['flagged'])
     real_mode = artifact_path.resolve().parent == REAL_EXPORTS.resolve() and artifact_path.name == 'anomalies.json'
     app = FastAPI(title='N3.10 local research PoC', docs_url=None, redoc_url=None, openapi_url=None)
     from .w08 import router_for
-    app.include_router(router_for(docs, real_mode=real_mode, query_mode=query_client is not None))
+    app.include_router(router_for(() if w08_snapshot_reader is not None else docs, real_mode=real_mode,
+                                  query_mode=query_client is not None, snapshot_reader=w08_snapshot_reader))
     from .w08_point_rule import router_for as point_rule_router
-    app.include_router(point_rule_router(controls=point_rule_controls))
+    from fastapi import Depends
+    def registered_storage_gate(dataset: str = Query('registered')):
+        if w08_snapshot_reader is not None and dataset == 'registered':
+            try:
+                w08_snapshot_reader.read_fixture()
+            except Exception:
+                raise HTTPException(503, detail='Registered W08 live storage unavailable') from None
+    app.include_router(point_rule_router(controls=point_rule_controls),
+                       dependencies=[Depends(registered_storage_gate)] if w08_snapshot_reader is not None else [])
     if schedule_local:
         from .schedule import ReplayStore, router_for as schedule_router
         state = schedule_state_root or Path(__file__).resolve().parents[2] / '.n310-schedule-state'
@@ -263,6 +272,12 @@ def create_app(artifact_path: Path = ARTIFACT, *, query_client=None, point_rule_
 
     @app.get('/health')
     def health():
+        if w08_snapshot_reader is not None:
+            try:
+                w08_snapshot_reader.read_fixture()
+            except Exception:
+                raise HTTPException(503, detail='W08 OpenSearch unavailable') from None
+            return {'status':'ok','mode':'SYNTHETIC','data_mode':'SYNTHETIC','storage_backend':'OPENSEARCH'}
         if query_client is not None:
             try:
                 query_client.query(limit=1)
@@ -274,6 +289,12 @@ def create_app(artifact_path: Path = ARTIFACT, *, query_client=None, point_rule_
 
     @app.get('/anomalies')
     def anomalies(stream: str | None = Query(None, pattern='^(log|metric)$'), limit: int = Query(20, ge=1, le=100)):
+        if w08_snapshot_reader is not None:
+            try:
+                w08_snapshot_reader.read_fixture()
+            except Exception:
+                raise HTTPException(503, detail='W08 live storage unavailable') from None
+            return {'items': []}  # Registered B has verified zero flagged records.
         if query_client is not None:
             try:
                 return {'items': query_client.query(stream=stream, limit=limit)}
@@ -283,6 +304,8 @@ def create_app(artifact_path: Path = ARTIFACT, *, query_client=None, point_rule_
 
     @app.get('/anomalies/{unit_id}')
     def detail(unit_id: str):
+        if w08_snapshot_reader is not None:
+            raise HTTPException(404, detail='Not found')
         if query_client is not None:
             try:
                 found = query_client.query(unit_id=unit_id, limit=1)
@@ -334,6 +357,7 @@ def main():
     parser.add_argument('--port', type=int, default=8000)
     parser.add_argument('--public-artifact', help='absolute vetted public JSON; default synthetic fixture')
     parser.add_argument('--opensearch-query', action='store_true', help='explicit TLS-backed real index query; requires configured endpoint')
+    parser.add_argument('--w08-opensearch', action='store_true', help='verified local W08 snapshot in OpenSearch; no file fallback')
     parser.add_argument('--point-rule-controls', action='store_true', help='enable isolated synthetic positive-control read routes on loopback')
     parser.add_argument('--schedule-local', action='store_true', help='enable local SQLite replay routes and schedule UI')
     parser.add_argument('--schedule-state-root', type=Path, help='local project-confined schedule state directory')
@@ -345,9 +369,15 @@ def main():
     if args.schedule_state_root is not None and not args.schedule_local:
         parser.error('--schedule-state-root requires --schedule-local')
     try:
+        if args.w08_opensearch and (args.opensearch_query or args.public_artifact):
+            parser.error('W08 and other source modes are mutually exclusive')
         if args.opensearch_query and args.public_artifact:
             parser.error('file and OpenSearch modes are mutually exclusive')
-        if args.opensearch_query:
+        if args.w08_opensearch:
+            from poc.storage.w08_snapshot import local_reader
+            serving_app = create_app(w08_snapshot_reader=local_reader(), point_rule_controls=args.point_rule_controls,
+                                     schedule_local=args.schedule_local, schedule_state_root=args.schedule_state_root)
+        elif args.opensearch_query:
             from poc.storage.query import reader_from_env
             serving_app = create_app(query_client=reader_from_env(), point_rule_controls=args.point_rule_controls,
                                      schedule_local=args.schedule_local, schedule_state_root=args.schedule_state_root)

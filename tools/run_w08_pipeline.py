@@ -1,0 +1,74 @@
+"""Bounded registered replay -> OpenSearch ACK -> immutable rule ledger.
+
+Run only against the already initialized, registered local synthetic snapshot.
+The one unknown-time record stays in quarantine and is not replayed.
+"""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import sqlite3
+import ssl
+from urllib.request import build_opener, ProxyHandler, HTTPSHandler
+
+from poc.backend.schedule import ReplayStore, ReplaySpec
+from poc.ingestion.pipeline import ingest_file
+from poc.ingestion.w08_fixture import ROOT, REGISTERED
+from poc.ml.w08_point_rule import score, load_config, validate_rows, canonical, digest, RECIPE, CONTRACT
+from poc.storage.w08_snapshot import local_reader, NoRedirect
+from poc.storage.opensearch import OpenSearchWriter
+
+
+def run(root):
+    reader = local_reader()
+    rows = reader.read_fixture()  # No overwrite of foreign/partial data.
+    normalized = validate_rows(rows, ROOT.parents[1]/'contracts/w08-point-rule-config.json')
+    # Same ID calculation as the approved producer, with unchanged source/config.
+    config = load_config(False)
+    config_sha = digest((ROOT.parents[1]/'contracts/w08-point-rule-config.json').read_bytes())
+    run_id = digest(canonical({'config_sha256':config_sha,'normalized_sha256':normalized,'recipe_id':RECIPE,'contract_version':CONTRACT}))
+    ledger, public, counts = score(rows, config, run_id)
+    store = ReplayStore(Path(root))
+    job, _ = store.create(ReplaySpec('w08-synthetic-v1','pipeline-v1',1000.0))
+    state = Path(__file__).resolve().parents[1]/'.phase2-opensearch'
+    context = ssl.create_default_context(cafile=str(state/'opensearch-2.19.8/config/root-ca.pem'))
+    opener = build_opener(ProxyHandler({}),HTTPSHandler(context=context),NoRedirect())
+    def transport(req, *, timeout, context):
+        if req.full_url != reader.url+'/_bulk':
+            raise ValueError('unregistered bulk route')
+        return opener.open(req,timeout=timeout)
+    writer = OpenSearchWriter(reader.url,username='admin',password=(state/'admin.secret').read_text().strip(),
+                              ca_file=state/'opensearch-2.19.8/config/root-ca.pem',transport=transport,retries=0)
+    docs = {}
+    for stream,(name,source) in REGISTERED.items():
+        for row in ingest_file(ROOT/name,stream=stream,source_id=source,source_kind='SYNTHETIC').records:
+            docs[row['record_id']] = row
+    def acknowledge(row):
+        doc = docs[row['record_id']]
+        if writer.bulk('n310-'+doc['stream']+'s',[doc]) != 1:
+            raise ValueError('bulk not acknowledged')
+        return row['record_id']
+    if job['state']=='queued':
+        job=store.action(job['job_id'],'start')
+    if job['state']=='partial_failed':
+        job=store.action(job['job_id'],'resume')
+    if job['state']=='running':
+        job=store.step(job['job_id'],100,acknowledge=acknowledge)
+    if job['state']!='completed' or job['counts']!={'input':53,'acked':52,'quarantined':1,'remaining':0}:
+        raise ValueError('pipeline not complete')
+    reader.read_fixture()  # Readback after real bulk ACK before persisting ledger.
+    payload=canonical({'run_id':run_id,'rows':ledger,'counts':counts})
+    with sqlite3.connect(store.db) as con:
+        con.execute('CREATE TABLE IF NOT EXISTS pipeline_ledger(run_id TEXT PRIMARY KEY, payload TEXT NOT NULL)')
+        old=con.execute('SELECT payload FROM pipeline_ledger WHERE run_id=?',(run_id,)).fetchone()
+        if old and old[0] != payload.decode():
+            raise ValueError('immutable ledger mismatch')
+        con.execute('INSERT OR IGNORE INTO pipeline_ledger VALUES(?,?)',(run_id,payload.decode()))
+    return {'run_id':run_id,'job':job,'detector_counts':counts['total'],'storage_backend':'OPENSEARCH',
+            'ledger_sha256':hashlib.sha256(payload).hexdigest(),'data_kind':'SYNTHETIC'}
+
+
+if __name__=='__main__':
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--state-root',required=True,type=Path)
+    print(json.dumps(run(p.parse_args().state_root),sort_keys=True))
