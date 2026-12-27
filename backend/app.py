@@ -403,7 +403,8 @@ def main():
     except (ValueError, OSError, KeyError) as exc:
         parser.error(f'public source invalid: {type(exc).__name__}')
     import uvicorn
-    uvicorn.run(serving_app, host=args.host, port=args.port, access_log=False)
+    uvicorn.run(serving_app, host=args.host, port=args.port, access_log=False,
+                timeout_graceful_shutdown=5)
 
 
 if __name__ == '__main__':
