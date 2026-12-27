@@ -80,6 +80,6 @@ class W08SnapshotReader:
             raise StorageError('Registered W08 OpenSearch snapshot unavailable') from None
 
 
-def local_reader():
+def local_reader(ca_file=None, secret_file=None):
     state = Path(__file__).resolve().parents[1] / '.phase2-opensearch'
-    return W08SnapshotReader('https://127.0.0.1:9200', state/'opensearch-2.19.8/config/root-ca.pem', state/'admin.secret')
+    return W08SnapshotReader('https://127.0.0.1:9200', ca_file or state/'opensearch-2.19.8/config/root-ca.pem', secret_file or state/'admin.secret')

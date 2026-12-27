@@ -30,6 +30,12 @@ def run(root):
     ledger, public, counts = score(rows, config, run_id)
     store = ReplayStore(Path(root))
     job, _ = store.create(ReplaySpec('w08-synthetic-v1','pipeline-v1',1000.0))
+    with sqlite3.connect(store.db) as con:
+        con.execute('CREATE TABLE IF NOT EXISTS pipeline_receipts(job_id TEXT PRIMARY KEY, endpoint TEXT NOT NULL, record_ids TEXT NOT NULL)')
+        receipt = con.execute('SELECT endpoint,record_ids FROM pipeline_receipts WHERE job_id=?',(job['job_id'],)).fetchone()
+    if job['counts']['acked'] and receipt is None:
+        raise ValueError('Existing SQLite ACKs have no verified OpenSearch receipts; use a fresh operator state')
+    acknowledged_ids = []
     state = Path(__file__).resolve().parents[1]/'.phase2-opensearch'
     context = ssl.create_default_context(cafile=str(state/'opensearch-2.19.8/config/root-ca.pem'))
     opener = build_opener(ProxyHandler({}),HTTPSHandler(context=context),NoRedirect())
@@ -47,6 +53,7 @@ def run(root):
         doc = docs[row['record_id']]
         if writer.bulk('n310-'+doc['stream']+'s',[doc]) != 1:
             raise ValueError('bulk not acknowledged')
+        acknowledged_ids.append(row['record_id'])
         return row['record_id']
     if job['state']=='queued':
         job=store.action(job['job_id'],'start')
@@ -57,8 +64,15 @@ def run(root):
     if job['state']!='completed' or job['counts']!={'input':53,'acked':52,'quarantined':1,'remaining':0}:
         raise ValueError('pipeline not complete')
     reader.read_fixture()  # Readback after real bulk ACK before persisting ledger.
+    expected_ids = sorted(r['record_id'] for r in docs.values() if r['event_time'] is not None)
+    if receipt is not None:
+        if receipt != (reader.url,json.dumps(expected_ids)):
+            raise ValueError('Live receipt identity mismatch')
+    elif sorted(acknowledged_ids) != expected_ids:
+        raise ValueError('Incomplete live ACK provenance')
     payload=canonical({'run_id':run_id,'rows':ledger,'counts':counts})
     with sqlite3.connect(store.db) as con:
+        con.execute('INSERT OR IGNORE INTO pipeline_receipts VALUES(?,?,?)',(job['job_id'],reader.url,json.dumps(expected_ids)))
         con.execute('CREATE TABLE IF NOT EXISTS pipeline_ledger(run_id TEXT PRIMARY KEY, payload TEXT NOT NULL)')
         old=con.execute('SELECT payload FROM pipeline_ledger WHERE run_id=?',(run_id,)).fetchone()
         if old and old[0] != payload.decode():

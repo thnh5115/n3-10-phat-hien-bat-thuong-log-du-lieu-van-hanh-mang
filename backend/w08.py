@@ -60,16 +60,15 @@ def router_for(docs, *, real_mode=False, query_mode=False, snapshot_reader=None)
             registry.setdefault(ref, None)  # registered anomaly ref without safe record lineage
 
     def available():
-        nonlocal logs, metrics, registry
         if snapshot_reader is not None:
             try:
                 fixture = snapshot_reader.read_fixture()
-                logs, metrics = fixture['log'], fixture['metric']
-                registry = {r['evidence_ref']:r for r in (*logs,*metrics)}
+                return fixture['log'], fixture['metric'], {r['evidence_ref']:r for r in (*fixture['log'],*fixture['metric'])}
             except Exception:
                 raise HTTPException(503, detail='Registered W08 live storage unavailable') from None
         if query_mode:
             raise HTTPException(503, detail='W08 explorer unavailable in live-query mode')
+        return logs, metrics, registry
 
     def page(rows, kind, limit, cursor, filters, *, data_mode=mode):
         signature = hashlib.sha256(json.dumps([VERSION, snapshot, kind, filters, limit],
@@ -102,7 +101,7 @@ def router_for(docs, *, real_mode=False, query_mode=False, snapshot_reader=None)
                   keyword: str | None = Query(None, max_length=128),
                   severity: str | None = Query(None, max_length=64),
                   limit: int = Query(20, ge=1, le=100), cursor: str | None = Query(None, max_length=512)):
-        available()
+        logs, _, _ = available()
         rows = select(logs, start, end)
         rows = [r for r in rows if (source_id is None or r['source_id'] == source_id)
                 and (severity is None or r['severity'] == severity)
@@ -111,7 +110,7 @@ def router_for(docs, *, real_mode=False, query_mode=False, snapshot_reader=None)
 
     @router.get('/logs/{record_id}')
     def log_detail(record_id: str):
-        available()
+        logs, _, _ = available()
         for r in logs:
             if r['record_id'] == record_id:
                 return r
@@ -123,7 +122,7 @@ def router_for(docs, *, real_mode=False, query_mode=False, snapshot_reader=None)
                      entity: str | None = Query(None, max_length=128),
                      start: str | None = Query(None, max_length=64), end: str | None = Query(None, max_length=64),
                      limit: int = Query(20, ge=1, le=100), cursor: str | None = Query(None, max_length=512)):
-        available()
+        _, metrics, _ = available()
         rows = select(metrics, start, end)
         rows = [r for r in rows if (source_id is None or r['source_id'] == source_id)
                 and (metric_name is None or r['metric_name'] == metric_name)
@@ -132,7 +131,7 @@ def router_for(docs, *, real_mode=False, query_mode=False, snapshot_reader=None)
 
     @router.get('/evidence/{ref}')
     def evidence(ref: str):
-        available()
+        _, _, registry = available()
         if ref not in registry:
             raise HTTPException(404, detail='Not found')
         record = registry[ref]

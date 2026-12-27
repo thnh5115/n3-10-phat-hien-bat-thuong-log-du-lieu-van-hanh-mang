@@ -248,6 +248,17 @@ def load_public(path: Path = ARTIFACT) -> tuple[dict, ...]:
 
 def create_app(artifact_path: Path = ARTIFACT, *, query_client=None, point_rule_controls=False,
                schedule_local=False, schedule_state_root=None, w08_snapshot_reader=None) -> FastAPI:
+    if w08_snapshot_reader is not None:
+        original_reader = w08_snapshot_reader
+        class ApprovedSnapshot:
+            def read_fixture(self):
+                from .w08_point_rule import load_run
+                rows = original_reader.read_fixture()
+                approved = load_run('registered')
+                if any(json.dumps(rows[s], sort_keys=True) != json.dumps(approved['rows'][s], sort_keys=True) for s in ('log','metric')):
+                    raise ValueError('Stored snapshot differs from approved producer')
+                return rows
+        w08_snapshot_reader = ApprovedSnapshot()
     docs = load_public(artifact_path) if query_client is None else ()
     visible = tuple(doc for doc in docs if doc['flagged'])
     real_mode = artifact_path.resolve().parent == REAL_EXPORTS.resolve() and artifact_path.name == 'anomalies.json'
@@ -358,6 +369,8 @@ def main():
     parser.add_argument('--public-artifact', help='absolute vetted public JSON; default synthetic fixture')
     parser.add_argument('--opensearch-query', action='store_true', help='explicit TLS-backed real index query; requires configured endpoint')
     parser.add_argument('--w08-opensearch', action='store_true', help='verified local W08 snapshot in OpenSearch; no file fallback')
+    parser.add_argument('--w08-ca-file', type=Path, help='operator-selected local CA file, never disables TLS validation')
+    parser.add_argument('--w08-secret-file', type=Path, help='operator-selected protected credential file, not its value')
     parser.add_argument('--point-rule-controls', action='store_true', help='enable isolated synthetic positive-control read routes on loopback')
     parser.add_argument('--schedule-local', action='store_true', help='enable local SQLite replay routes and schedule UI')
     parser.add_argument('--schedule-state-root', type=Path, help='local project-confined schedule state directory')
@@ -368,6 +381,8 @@ def main():
         parser.error('port must be 1..65535')
     if args.schedule_state_root is not None and not args.schedule_local:
         parser.error('--schedule-state-root requires --schedule-local')
+    if (args.w08_ca_file or args.w08_secret_file) and not args.w08_opensearch:
+        parser.error('W08 connection files require --w08-opensearch')
     try:
         if args.w08_opensearch and (args.opensearch_query or args.public_artifact):
             parser.error('W08 and other source modes are mutually exclusive')
@@ -375,7 +390,7 @@ def main():
             parser.error('file and OpenSearch modes are mutually exclusive')
         if args.w08_opensearch:
             from poc.storage.w08_snapshot import local_reader
-            serving_app = create_app(w08_snapshot_reader=local_reader(), point_rule_controls=args.point_rule_controls,
+            serving_app = create_app(w08_snapshot_reader=local_reader(args.w08_ca_file, args.w08_secret_file), point_rule_controls=args.point_rule_controls,
                                      schedule_local=args.schedule_local, schedule_state_root=args.schedule_state_root)
         elif args.opensearch_query:
             from poc.storage.query import reader_from_env

@@ -87,6 +87,7 @@
     status('detail-status', 'Chọn một phát hiện để xem điều kiện và nguồn.');
     status('status', `Đang nạp ${state.stream === 'log' ? 'log' : 'metric'}…`, 'loading');
     scopedMode(null);
+    if ($('storage-origin')) $('storage-origin').textContent = 'Kho dữ liệu chưa xác minh.';
     try {
       // Health describes the serving mode, not proof of a live search backend.
       const health = await getJson('/health', state.listRequest.signal);
@@ -96,6 +97,7 @@
     } catch (error) {
       if (sequence !== state.sequence || error.name === 'AbortError') return;
       scopedMode(null);
+      if ($('storage-origin')) $('storage-origin').textContent = 'Không xác minh được kết nối kho dữ liệu.';
     }
     try {
       const data = await getJson(`/anomalies?stream=${encodeURIComponent(state.stream)}&limit=20`, state.listRequest.signal);
