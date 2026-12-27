@@ -49,7 +49,38 @@ Node point_rule_identity.test.js with N310_TEST_PYTHON bound to the new interpre
 The historical Windows physical-symlink case requires the corresponding OS right.
 Record a skip/deselection honestly if that right is unavailable.
 
-Schedule assets and LAB integration remain outside this preview until their
-source gates are resolved. No learned-ML same-input claim, final evaluation,
+The new UI/LAB preview additionally enables the separate console at /schedule:
+
+```powershell
+.venv/Scripts/python.exe -B -m poc.backend.app --host 127.0.0.1 --port 8002 --w08-opensearch --w08-ca-file <workspace-ca.pem> --w08-secret-file <protected-admin.secret> --point-rule-controls --schedule-local --schedule-lab --schedule-state-root <new-absolute-project-state-directory>
+```
+
+The console's replay jobs acknowledge LOCAL_SQLITE only. Its manual step never
+claims an OpenSearch ACK. The separate run_w08_pipeline CLI above provides live
+receipts. These two progress journals are deliberately distinct.
+
+Registered structural templates use an explicit DEVELOPMENT reference view of
+the registered log source. Controls use their own reference view and detector
+IDs, never the registered dataset. Groups retain every detection either in a
+bounded group or in ungrouped with a reason (including unknown timezone).
+Neither changes the frozen model, recipe or existing point-rule projection.
+
+The LAB selector uses PUBLIC_SYNTHETIC only. Its seed17/count4 public payload and
+mapping are pinned in fixtures/ml/schedule_lab_registration.json. Four related
+pairs resolve via /api/schedule/v1/lab/records/{record_id}. Registered/controls
+have no registered mapping, so report mapping-unavailable. No RCA is inferred.
+The file-only generator can write a new project-local folder (never overwrite):
+
+```powershell
+.venv/Scripts/python.exe -B -m poc.lab.cli generate --seed 17 --count 4 --output <new-folder-inside-extracted-poc>
+```
+
+Generated operator/expected.json remains separate from public data and serving.
+Generated files, runtime databases, credentials, private evaluators and frozen
+models are excluded from this source preview. Test both Node suites and all
+packaged Python tests using a new workspace basetemp. A platform path test may
+be skipped only with the actual result recorded, without weakening assertions.
+
+No learned-ML same-input claim, final evaluation,
 shared authentication, production certification or monthly acceptance follows.
 Prior ZIPv2 QA does not certify this new archive. New artifact QA is required.

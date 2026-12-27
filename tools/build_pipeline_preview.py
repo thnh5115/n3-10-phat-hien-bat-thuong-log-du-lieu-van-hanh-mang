@@ -12,13 +12,20 @@ poc/deployment/w08/PIPELINE_RUNBOOK.md
 poc/tests/test_w08_qa_scope_b_v1.py poc/tests/test_schedule_replay.py
 poc/tests/test_storage_w08_snapshot.py poc/tests/test_pipeline_package_scanner.py'''.split()
 
+UI_LAB = '''poc/backend/derived.py
+poc/lab/__init__.py poc/lab/cli.py poc/lab/derived.py
+poc/fixtures/ml/schedule_lab_registration.json
+poc/frontend/schedule.html poc/frontend/schedule.js poc/frontend/schedule.css
+poc/tests/test_backend_schedule_lab.py poc/tests/test_schedule_lab.py
+poc/tests/test_schedule_frontend.py poc/tests/schedule_ui.test.js'''.split()
+
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output',required=True,type=Path)
     args=parser.parse_args()
-    # Explicit reviewed source scope. Incomplete LAB/UI branches are not copied.
-    packager.ALLOWLIST=tuple((*BASE,*EXTRA))
+    # Explicit source scope, including the newly authorized UI/LAB integration.
+    packager.ALLOWLIST=tuple((*BASE,*EXTRA,*UI_LAB))
     result=packager.build_archive(Path(__file__).resolve().parents[2],args.output)
     print(result)
 

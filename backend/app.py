@@ -247,7 +247,9 @@ def load_public(path: Path = ARTIFACT) -> tuple[dict, ...]:
 
 
 def create_app(artifact_path: Path = ARTIFACT, *, query_client=None, point_rule_controls=False,
-               schedule_local=False, schedule_state_root=None, w08_snapshot_reader=None) -> FastAPI:
+               schedule_local=False, schedule_state_root=None, w08_snapshot_reader=None, schedule_lab=False) -> FastAPI:
+    if schedule_lab and not schedule_local:
+        raise ValueError('schedule lab requires schedule local')
     if w08_snapshot_reader is not None:
         original_reader = w08_snapshot_reader
         class ApprovedSnapshot:
@@ -279,7 +281,12 @@ def create_app(artifact_path: Path = ARTIFACT, *, query_client=None, point_rule_
     if schedule_local:
         from .schedule import ReplayStore, router_for as schedule_router
         state = schedule_state_root or Path(__file__).resolve().parents[2] / '.n310-schedule-state'
-        app.include_router(schedule_router(ReplayStore(state), controls=point_rule_controls))
+        if schedule_lab:
+            from .derived import Derivations
+            derived = Derivations(controls=point_rule_controls,snapshot_reader=w08_snapshot_reader)
+        else:
+            derived = None
+        app.include_router(schedule_router(ReplayStore(state), controls=point_rule_controls,derivations=derived))
 
     @app.get('/health')
     def health():
@@ -373,6 +380,7 @@ def main():
     parser.add_argument('--w08-secret-file', type=Path, help='operator-selected protected credential file, not its value')
     parser.add_argument('--point-rule-controls', action='store_true', help='enable isolated synthetic positive-control read routes on loopback')
     parser.add_argument('--schedule-local', action='store_true', help='enable local SQLite replay routes and schedule UI')
+    parser.add_argument('--schedule-lab', action='store_true', help='enable registered development templates/groups and PUBLIC_SYNTHETIC lab')
     parser.add_argument('--schedule-state-root', type=Path, help='local project-confined schedule state directory')
     args = parser.parse_args()
     if args.host not in ('127.0.0.1', 'localhost', '::1'):
@@ -381,6 +389,8 @@ def main():
         parser.error('port must be 1..65535')
     if args.schedule_state_root is not None and not args.schedule_local:
         parser.error('--schedule-state-root requires --schedule-local')
+    if args.schedule_lab and not args.schedule_local:
+        parser.error('--schedule-lab requires --schedule-local')
     if (args.w08_ca_file or args.w08_secret_file) and not args.w08_opensearch:
         parser.error('W08 connection files require --w08-opensearch')
     try:
@@ -391,15 +401,15 @@ def main():
         if args.w08_opensearch:
             from poc.storage.w08_snapshot import local_reader
             serving_app = create_app(w08_snapshot_reader=local_reader(args.w08_ca_file, args.w08_secret_file), point_rule_controls=args.point_rule_controls,
-                                     schedule_local=args.schedule_local, schedule_state_root=args.schedule_state_root)
+                                     schedule_local=args.schedule_local, schedule_state_root=args.schedule_state_root, schedule_lab=args.schedule_lab)
         elif args.opensearch_query:
             from poc.storage.query import reader_from_env
             serving_app = create_app(query_client=reader_from_env(), point_rule_controls=args.point_rule_controls,
-                                     schedule_local=args.schedule_local, schedule_state_root=args.schedule_state_root)
+                                     schedule_local=args.schedule_local, schedule_state_root=args.schedule_state_root, schedule_lab=args.schedule_lab)
         else:
             selected = choose_public_artifact(args.public_artifact)
             serving_app = create_app(selected, point_rule_controls=args.point_rule_controls,
-                                     schedule_local=args.schedule_local, schedule_state_root=args.schedule_state_root)
+                                     schedule_local=args.schedule_local, schedule_state_root=args.schedule_state_root, schedule_lab=args.schedule_lab)
     except (ValueError, OSError, KeyError) as exc:
         parser.error(f'public source invalid: {type(exc).__name__}')
     import uvicorn

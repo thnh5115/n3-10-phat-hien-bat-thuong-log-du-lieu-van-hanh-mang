@@ -1,0 +1,8 @@
+{
+  "seed": 17,
+  "count": 4,
+  "generator_version": "schedule-lab-v1",
+  "mapping_digest": "125b770ed88cfe9cb08297108ceecd78d5ae128f0407b2c1523eeb0bc537317c",
+  "registration_scope": "operator-authorized local PUBLIC_SYNTHETIC development demo",
+  "public_digest": "1cb5a5de18ae271eda13489148a64f8a49824a6b095a590fe46ec26d0e6d9ee8"
+}

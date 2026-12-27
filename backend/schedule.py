@@ -264,7 +264,7 @@ class ActionRequest(StrictModel):
     max_records: int | None = Field(default=None, ge=1, le=100)
 
 
-def router_for(store, *, controls=False):
+def router_for(store, *, controls=False, derivations=None):
     router = APIRouter(prefix='/api/schedule/v1')
 
     def envelope(items):
@@ -277,8 +277,21 @@ def router_for(store, *, controls=False):
 
     @router.get('/capabilities')
     def capabilities():
-        return {**envelope([]), 'version': VERSION, 'storage_backend': 'LOCAL_SQLITE',
-                'snapshots': [{'snapshot_id': SNAPSHOT}]}
+        try:
+            return {**envelope([]), 'version': VERSION, 'storage_backend': 'LOCAL_SQLITE',
+                    'snapshots': [{'snapshot_id': SNAPSHOT}],
+                    **({'derived_identity':derivations.identities()} if derivations is not None else {})}
+        except Exception:
+            raise HTTPException(503, detail='Development derivation source unavailable') from None
+
+    def derived_view(dataset, kind):
+        dataset_checked(dataset)
+        if derivations is None:
+            raise HTTPException(503, detail='Development derivations disabled')
+        try:
+            return derivations.view(dataset,kind)
+        except Exception:
+            raise HTTPException(503, detail='Development derivation unavailable') from None
 
     @router.get('/replays')
     def jobs():
@@ -325,18 +338,30 @@ def router_for(store, *, controls=False):
             raise HTTPException(503, detail='Local replay dependency unavailable') from None
 
     @router.get('/templates')
-    def templates(dataset: str = Query('registered', pattern='^(registered|controls)$')):
-        dataset_checked(dataset)
-        raise HTTPException(503, detail='Development template state unavailable')
+    def templates(dataset: str = Query('registered', pattern='^(registered|controls|lab)$')):
+        return derived_view(dataset,'templates')
 
     @router.get('/groups')
-    def groups(dataset: str = Query('registered', pattern='^(registered|controls)$')):
-        dataset_checked(dataset)
-        raise HTTPException(503, detail='Derived group policy unavailable')
+    def groups(dataset: str = Query('registered', pattern='^(registered|controls|lab)$')):
+        return derived_view(dataset,'groups')
 
     @router.get('/related')
-    def related(dataset: str = Query('registered', pattern='^(registered|controls)$')):
+    def related(dataset: str = Query('registered', pattern='^(registered|controls|lab)$')):
         dataset_checked(dataset)
+        if derivations is not None:
+            return derived_view(dataset,'related')
         return {**envelope([]), 'dataset': dataset, 'related': [], 'reason': 'mapping-unavailable'}
+
+    @router.get('/lab/records/{record_id}')
+    def lab_record(record_id: str):
+        if derivations is None:
+            raise HTTPException(503, detail='Development lab disabled')
+        try:
+            row = derivations.record(record_id)
+        except Exception:
+            raise HTTPException(503, detail='Development lab unavailable') from None
+        if row is None:
+            raise HTTPException(404, detail='Not found')
+        return row
 
     return router
