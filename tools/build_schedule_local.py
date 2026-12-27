@@ -43,6 +43,19 @@ def _credential_target(target):
     if isinstance(target, ast.Subscript) and isinstance(target.slice, ast.Constant): return target.slice.value
     return None
 
+def _protected_file_read(value):
+    """Recognize only explicit operator credential-file reads, never literals."""
+    if not isinstance(value, ast.Call) or value.args or value.keywords or not isinstance(value.func, ast.Attribute) or value.func.attr != 'strip':
+        return False
+    read = value.func.value
+    if not isinstance(read, ast.Call) or read.args or not isinstance(read.func, ast.Attribute) or read.func.attr != 'read_text':
+        return False
+    if any(k.arg != 'encoding' or not isinstance(k.value, ast.Constant) or k.value.value not in ('utf8','utf-8') for k in read.keywords):
+        return False
+    base = read.func.value
+    return ((isinstance(base, ast.Attribute) and isinstance(base.value, ast.Name) and base.value.id == 'self' and base.attr == 'secret_file') or
+            (isinstance(base, ast.BinOp) and isinstance(base.op, ast.Div) and isinstance(base.left, ast.Name) and base.left.id == 'state' and isinstance(base.right, ast.Constant) and base.right.value == 'admin.secret'))
+
 def scan_source(name, data):
     if PEM.search(data): raise PackageError(f'private-key marker rejected: {name}')
     if not name.endswith('.py'):
@@ -69,7 +82,7 @@ def scan_source(name, data):
         elif isinstance(n, ast.Call): pairs=[(k.arg,k.value) for k in n.keywords]
         elif isinstance(n, ast.Dict): pairs=[(k.value,v) for k,v in zip(n.keys,n.values) if isinstance(k,ast.Constant)]
         for key,val in pairs:
-            if isinstance(key,str) and CREDENTIAL.fullmatch(key.replace('-','_')) and not _env(val): raise PackageError(f'unproven credential value: {name}')
+            if isinstance(key,str) and CREDENTIAL.fullmatch(key.replace('-','_')) and not (_env(val) or _protected_file_read(val)): raise PackageError(f'unproven credential value: {name}')
 
 def _valid(name):
     p=PurePosixPath(name)
