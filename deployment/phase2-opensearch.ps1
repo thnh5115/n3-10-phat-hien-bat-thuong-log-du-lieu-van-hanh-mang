@@ -4,14 +4,14 @@ param(
 $ErrorActionPreference = 'Stop'
 $Root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $State = Join-Path $Root '.phase2-opensearch'
-$Home = Join-Path $State 'opensearch-2.19.8'
+$BundleRoot = Join-Path $State 'opensearch-2.19.8'
 $PidFile = Join-Path $State 'opensearch.owned.json'
 $SecretFile = Join-Path $State 'admin.secret'
-$CaFile = Join-Path $Home 'config/root-ca.pem'
+$CaFile = Join-Path $BundleRoot 'config/root-ca.pem'
 $Client = Join-Path $Root 'tools/w08_opensearch_client.py'
 $Python = Join-Path $Root 'backend/.venv/Scripts/python.exe'
-$Java = Join-Path $Home 'jdk/bin/java.exe'
-$Launcher = Join-Path $Home 'bin/opensearch.bat'
+$Java = Join-Path $BundleRoot 'jdk/bin/java.exe'
+$Launcher = Join-Path $BundleRoot 'bin/opensearch.bat'
 $Url = 'https://127.0.0.1:9200'
 
 function Set-LocalAcl([string]$Path) {
@@ -54,10 +54,11 @@ function Get-Managed {
   if (-not $owned.pid -or -not $owned.creationDate -or -not $owned.executable -or -not $owned.commandLine) {
     throw 'Incomplete managed process metadata'
   }
+  $created = if ($owned.creationDate -is [datetime]) { $owned.creationDate.ToString('o') } else { $owned.creationDate }
   $proc = Get-CimInstance Win32_Process -Filter "ProcessId=$($owned.pid)"
-  if (-not $proc -or $proc.CreationDate.ToString('o') -ne $owned.creationDate -or
+  if (-not $proc -or $proc.CreationDate.ToString('o') -ne $created -or
       $proc.ExecutablePath -ne $owned.executable -or $proc.CommandLine -ne $owned.commandLine -or
-      $proc.ExecutablePath -ne $Java -or $proc.CommandLine -notlike "*$Home*") {
+      $proc.ExecutablePath -ne $Java -or $proc.CommandLine -notlike "*$BundleRoot*") {
     throw 'Managed process identity mismatch; refusing action'
   }
   return $proc
@@ -85,12 +86,17 @@ New-Item -ItemType Directory -Force $State | Out-Null
 switch ($Action) {
   start {
     if (Test-Path -LiteralPath $PidFile) {
-      $proc = Get-Managed
-      Write-Output "Managed OpenSearch already running PID=$($proc.ProcessId); no configuration changed"
-      break
+      $prior = [IO.File]::ReadAllText($PidFile) | ConvertFrom-Json
+      if ($prior.pid -and -not (Get-CimInstance Win32_Process -Filter "ProcessId=$($prior.pid)" -ErrorAction SilentlyContinue)) {
+        Remove-Item -LiteralPath $PidFile -Force
+      } else {
+        $proc = Get-Managed
+        Write-Output "Managed OpenSearch already running PID=$($proc.ProcessId); no configuration changed"
+        break
+      }
     }
-    if (Get-NetTCPConnection -LocalPort 9200 -State Listen -ErrorAction SilentlyContinue) {
-      throw 'Port 9200 occupied; refusing to launch or interfere'
+    if ([Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners().Port | Where-Object { $_ -in 9200,9600 }) {
+      throw 'Port 9200 or 9600 occupied; refusing to launch or interfere'
     }
     if (-not (Test-Path $SecretFile)) { throw 'Protected project-local secret required; never rotate automatically' }
     foreach ($file in @($Launcher,$Java,$CaFile,$SecretFile,$Python,$Client)) {
@@ -99,31 +105,43 @@ switch ($Action) {
       }
     }
     $freeMb = [math]::Floor((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1024)
+    Write-Output "Available RAM: $freeMb MiB (minimum 2500 MiB)"
     if ($freeMb -lt 2500) { throw 'Insufficient free memory for bounded 512 MiB heap plus native memory' }
     # Never run the demo security setup: only an already configured, approved local bundle is usable.
-    Set-UniqueYamlValues (Join-Path $Home 'config/opensearch.yml') @{
+    Set-UniqueYamlValues (Join-Path $BundleRoot 'config/opensearch.yml') @{
       'cluster.name'='n310-local'; 'node.name'='n310-local'; 'discovery.type'='single-node'
       'network.host'='127.0.0.1'; 'http.port'='9200'; 'transport.port'='9600'
       'plugins.security.disabled'='false'
     }
-    Set-BoundedHeap (Join-Path $Home 'config/jvm.options')
-    $env:OPENSEARCH_JAVA_HOME = Join-Path $Home 'jdk'
-    try {
-      $launcherProc = Start-Process -FilePath $Launcher -WorkingDirectory $Home -PassThru `
-        -RedirectStandardOutput (Join-Path $State 'opensearch.log') `
-        -RedirectStandardError (Join-Path $State 'opensearch.err')
-    } finally { Remove-Item Env:OPENSEARCH_JAVA_HOME -ErrorAction SilentlyContinue }
+    Set-BoundedHeap (Join-Path $BundleRoot 'config/jvm.options')
+    Set-LocalAcl $State
+    $config = Join-Path $BundleRoot 'config'
+    $scratch = Join-Path $State 'tmp'
+    New-Item -ItemType Directory -Force $scratch | Out-Null
+    $stamp = [Guid]::NewGuid().ToString('N')
+    # Scope environment to this dedicated runner process, never the user profile.
+    $env:OPENSEARCH_JAVA_HOME = Join-Path $BundleRoot 'jdk'
+    $env:OPENSEARCH_PATH_CONF = $config
+    $env:OPENSEARCH_HOME = $BundleRoot
+    $env:OPENSEARCH_TMPDIR = $env:TEMP = $env:TMP = $scratch
+    $env:OPENSEARCH_JAVA_OPTS = "-XX:ActiveProcessorCount=2 -XX:-UsePerfData -Dn310.run=$stamp"
+    foreach ($var in 'JAVA_TOOL_OPTIONS','JAVA_OPTS','_JAVA_OPTIONS','JDK_JAVA_OPTIONS','KEYSTORE_PASSWORD') {
+      [Environment]::SetEnvironmentVariable($var,$null,'Process')
+    }
+    $launcherProc = Start-Process -FilePath $Launcher -WorkingDirectory $BundleRoot -PassThru -WindowStyle Hidden -ArgumentList '-s' `
+      -RedirectStandardOutput (Join-Path $State "$stamp.log") `
+      -RedirectStandardError (Join-Path $State "$stamp.err")
     $proc = $null
-    for ($attempt=0; $attempt -lt 30; $attempt++) {
-      $children = @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($launcherProc.Id)" -ErrorAction SilentlyContinue)
-      $proc = $children | Where-Object { $_.ExecutablePath -eq $Java -and $_.CommandLine -like "*$Home*" } | Select-Object -First 1
-      if ($proc) { break }
+    for ($attempt=0; $attempt -lt 90; $attempt++) {
+      $proc = Get-CimInstance Win32_Process -Filter "Name='java.exe'" |
+        Where-Object { $_.ExecutablePath -eq $Java -and $_.CommandLine.Contains("-Dn310.run=$stamp") -and
+          $_.CommandLine.Contains('org.opensearch.bootstrap.OpenSearch') } | Select-Object -First 1
+      if ($proc -or $launcherProc.HasExited) { break }
       Start-Sleep -Milliseconds 500
     }
-    if (-not $proc) { throw 'Could not identify project Java child; no PID metadata saved; inspect launcher manually' }
+    if (-not $proc) { throw 'No tagged OpenSearch JVM identified; inspect launcher logs' }
     @{pid=$proc.ProcessId; creationDate=$proc.CreationDate.ToString('o'); executable=$proc.ExecutablePath;
       commandLine=$proc.CommandLine} | ConvertTo-Json -Compress | Set-Content -LiteralPath $PidFile -Encoding UTF8
-    Set-LocalAcl $State
     Write-Output "Managed OpenSearch Java PID=$($proc.ProcessId); verify separately"
   }
   status {
@@ -145,9 +163,29 @@ switch ($Action) {
     Write-Output 'Deleted only explicitly owned W08 fixture index; service remains running'
   }
   stop {
+    if (-not (Test-Path -LiteralPath $PidFile)) {
+      Write-Output 'No managed OpenSearch receipt present; nothing to stop'
+      break
+    }
+    $owned = [IO.File]::ReadAllText($PidFile) | ConvertFrom-Json
+    if (-not $owned.pid -or -not $owned.creationDate -or -not $owned.executable -or -not $owned.commandLine) {
+      throw 'Incomplete managed process metadata'
+    }
+    $existing = Get-CimInstance Win32_Process -Filter "ProcessId=$($owned.pid)" -ErrorAction SilentlyContinue
+    if (-not $existing) {
+      Remove-Item -LiteralPath $PidFile -Force
+      Write-Output "Managed Java PID=$($owned.pid) already exited; cleaned stale receipt, fixture index and volume preserved"
+      break
+    }
     $proc = Get-Managed
-    Stop-Process -Id $proc.ProcessId -ErrorAction Stop
-    Remove-Item -LiteralPath $PidFile -Force
-    Write-Output "Stopped managed Java PID=$($proc.ProcessId); fixture index and volume preserved"
+    $targetPid = [int]$proc.ProcessId
+    Stop-Process -Id $targetPid -Force -ErrorAction SilentlyContinue
+    for ($w = 0; $w -lt 60; $w++) {
+      if (-not (Get-Process -Id $targetPid -ErrorAction SilentlyContinue)) { break }
+      Start-Sleep -Milliseconds 500
+    }
+    if (Get-Process -Id $targetPid -ErrorAction SilentlyContinue) { throw "JVM still running" }
+    if (Test-Path -LiteralPath $PidFile) { Remove-Item -LiteralPath $PidFile -Force }
+    Write-Output "Stopped managed Java PID=$targetPid; fixture index and volume preserved"
   }
 }

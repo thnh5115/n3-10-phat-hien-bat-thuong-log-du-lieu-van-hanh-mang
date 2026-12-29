@@ -66,9 +66,13 @@ def test_private_evaluator_rejects_untrusted_location_and_bad_coverage(tmp_path)
     # Test-fixture handoff identities: real QA must obtain these independently.
     anchors = {'trusted_freeze_sha256': hashlib.sha256((folder / 'freeze.json').read_bytes()).hexdigest(),
                'trusted_predictions_sha256': hashlib.sha256((folder / 'holdout_predictions.json').read_bytes()).hexdigest()}
+    # Point at an allowlisted release destination so this negative test reaches the
+    # coverage check; the fixture is deliberately incomplete and must never release.
+    release = ROOT.parent / '.phase2-evaluation-private' / ('rejected-' + tmp_path.name + '.json')
+    assert not release.exists()
     with pytest.raises(ValueError, match='coverage'):
-        evaluate_private(folder, labels, tmp_path / 'release.json', custodian_root=labels.parent, **anchors)
-    assert not (tmp_path / 'release.json').exists()
+        evaluate_private(folder, labels, release, custodian_root=labels.parent, **anchors)
+    assert not release.exists()
 
 
 def test_bgl_development_evaluation_only_validation_not_holdout(tmp_path):

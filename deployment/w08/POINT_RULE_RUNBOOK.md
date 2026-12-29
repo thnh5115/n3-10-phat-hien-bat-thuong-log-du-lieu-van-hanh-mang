@@ -1,5 +1,15 @@
 # W08 Point-rule local preview runbook
 
+## Current acceptance decision — 24/12/2026
+
+The project user approved local point-rule scope B. Verify all 53 registered IDs, 52 scored rows, one missing-value row and zero alerts. Controls must produce exactly five alerts on the expected IDs, two log and three metric. Run the fresh-producer acceptance with:
+
+```bat
+"%N310_TEST_PYTHON%" -m pytest -q poc/tests/test_w08_qa_scope_b_v1.py --basetemp=poc/reports/scope-b-new-check
+```
+
+Choose a new basetemp per run. The two legacy cases retain their historical FAIL results. The user waived the next independent QA round. Current checks are owner verification. Sections below describe the earlier preview and its acceptance limitations.
+
 Status: source-only local engineering preview, NOT release or full W08 acceptance. Registered default is synthetic and can legitimately flag zero rows. Positive controls are separate synthetic fixtures and require explicit `--point-rule-controls`; they are never merged into registered input. This rule-only recipe does not satisfy the unchanged legacy detector-lineage gate: the two old mandatory tests remain **FAIL/OPEN** (0/4 log and 0/7 metric-linked anomalies). Do not advertise full W08 pass or close the High gate.
 
 ## Offline prerequisites and launch

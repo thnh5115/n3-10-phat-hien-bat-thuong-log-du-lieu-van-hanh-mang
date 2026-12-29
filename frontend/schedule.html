@@ -10,7 +10,7 @@
 </head>
 <body>
   <a class="skip" href="#workspace">Đến nội dung chính</a>
-  <header class="masthead"><div class="shell brand"><a href="/" aria-label="Về dashboard N3.10">N3.10</a><span class="separator" aria-hidden="true">/</span><span>Replay workspace</span><span class="environment">Local lab only</span></div></header>
+  <header class="masthead"><div class="shell brand"><a href="/" aria-label="Về dashboard N3.10">N3.10</a><span class="separator" aria-hidden="true">/</span><span>Replay workspace</span><span class="separator" aria-hidden="true">·</span><a href="/intake">Nạp file tùy chỉnh</a><span class="environment">Local lab only</span></div></header>
   <main class="shell" id="workspace">
     <section class="hero" aria-labelledby="page-title"><div><p class="context">Lịch chạy thử nghiệm · schedule-local-v1</p><h1 id="page-title">Replay có kiểm soát</h1><p class="lead">Tạo và kiểm tra job từ snapshot đã đăng ký. Chỉ dùng dữ liệu <strong>SYNTHETIC</strong> với journal <strong>LOCAL_SQLITE</strong>; không ghi vào OpenSearch live.</p></div><aside class="scope" aria-label="Giới hạn vận hành"><strong>Phạm vi vận hành</strong><p><b>Chạy bước thủ công</b> chỉ xử lý tối đa 100 bản ghi mỗi lần khi job đang chạy. <b>CLI worker có giới hạn</b> mới thực hiện tiến trình theo lịch; trang này không tự chạy worker nền.</p><p>Không phải production, không xác nhận shared auth, nhãn sự thật, RCA hoặc độ chính xác mô hình.</p></aside></section>
     <p id="capability-status" class="message" role="status" aria-live="polite">Đang kiểm tra API…</p>
@@ -24,12 +24,12 @@
       <section class="panel" aria-labelledby="detail-title"><div class="section-head"><h2 id="detail-title">Trạng thái từ máy chủ</h2><span>Không ước tính ACK</span></div><p class="hint">Các số đếm là bản ghi trong snapshot, không phải tốc độ/độ trễ. Event time của nguồn khác thời gian ingest/replay; thời gian thiếu múi giờ phải được cách ly, không tự gán giờ.</p><div id="job-detail" class="facts" aria-label="Chi tiết job"></div><label for="max-records" class="step-label">Số bản ghi cho bước thủ công (1–100)<input id="max-records" type="number" min="1" max="100" step="1" value="10"></label><div id="actions" class="action-bar" aria-label="Thao tác job"></div></section>
     </div><div class="secondary-column">
       <section class="panel derivations" aria-labelledby="derived-title"><div class="section-head"><h2 id="derived-title">Mẫu, nhóm và liên quan</h2><span>Derivation mới</span></div><p class="hint">Registered và controls tách biệt. Controls chỉ hiện nếu server bật opt-in; HTTP 403 là từ chối thật. Mẫu chỉ fit trên train/reference DEVELOPMENT; nhóm từ detection đã có, không làm thay đổi projection v1.</p><label for="dataset">Dataset<select id="dataset"><option value="registered">Registered</option><option value="controls">Controls (QA synthetic, cần bật riêng)</option><option value="lab">Lab PUBLIC_SYNTHETIC (mapping đã đăng ký)</option></select></label><button type="button" id="refresh" class="secondary">Nạp lại dữ liệu</button><p id="derived-status" class="message" role="status" aria-live="polite">Đang nạp derivation…</p>
-        <div class="derived-section"><h3>Template assignments</h3><div id="templates" class="derived-items"></div></div>
+        <div class="derived-section"><h3>Template assignments (theo từng bản ghi)</h3><div id="templates" class="derived-items"></div></div>
         <div class="derived-section"><h3>Nhóm detection</h3><div id="groups" class="derived-items"></div></div>
         <div class="derived-section"><h3>Quan hệ log / metric</h3><div id="related" class="derived-items"></div><p class="hint">Thiếu public mapping được đăng ký = không có quan hệ. Không ghép BGL/NAB vào W08; không suy ra sự cố, RCA hoặc accuracy từ liên kết.</p></div>
       </section>
     </div></div>
-    <footer>PoC nghiên cứu cục bộ · <a href="/">Trở về dashboard chỉ đọc</a> · Không dùng dữ liệu cá nhân hay nhãn final holdout.</footer>
+    <footer>PoC nghiên cứu cục bộ · <a href="/">Trở về dashboard chỉ đọc</a> · <a href="/intake">Trang nạp file tùy chỉnh (/intake)</a> · Không dùng dữ liệu cá nhân hay nhãn final holdout.</footer>
   </main>
 </body>
 </html>

@@ -20,13 +20,58 @@ function validatePipeline(live,status){
 if(typeof module!=='undefined')module.exports={validateStatus,validatePipeline};
 if(root)root.W08Status={validateStatus,validatePipeline};
 if(typeof document==='undefined')return;
-/* Independent read-only component status. All untrusted content uses textContent. */
+/* Independent read-only component status & inline evidence HTTP inspector. All untrusted content uses textContent. */
 document.addEventListener('DOMContentLoaded',()=>{
   const panel=document.createElement('section');panel.className='panel';
   const title=document.createElement('h2');title.textContent='Trạng thái thành phần và chất lượng dữ liệu';
   const result=document.createElement('pre');result.style.whiteSpace='pre-wrap';result.style.overflowWrap='anywhere';
   const button=document.createElement('button');button.textContent='Kiểm tra thành phần';button.type='button';
   panel.append(title,button,result);document.querySelector('main').append(panel);
+
+  /* Inline Evidence & HTTP Status Inspector so clicking "Mở evidence" displays HTTP status (e.g. HTTP 200) directly without losing page state */
+  const inspector=document.createElement('section');inspector.className='panel';inspector.id='evidence-inspector';inspector.hidden=true;
+  const inspTitle=document.createElement('h2');inspTitle.textContent='Xem trước Bằng chứng & Trạng thái HTTP';
+  const inspStatus=document.createElement('p');inspStatus.id='evidence-http-status';inspStatus.className='message';inspStatus.setAttribute('role','status');inspStatus.setAttribute('aria-live','polite');
+  const inspBody=document.createElement('pre');inspBody.id='evidence-json-preview';inspBody.style.whiteSpace='pre-wrap';inspBody.style.overflowWrap='anywhere';
+  const inspActions=document.createElement('div');inspActions.className='action-bar';
+  const rawLink=document.createElement('a');rawLink.textContent='Mở JSON gốc ở tab mới';rawLink.target='_blank';rawLink.rel='noopener';
+  const closeBtn=document.createElement('button');closeBtn.type='button';closeBtn.className='secondary';closeBtn.textContent='Đóng xem trước';
+  closeBtn.addEventListener('click',()=>{inspector.hidden=true;});
+  inspActions.append(rawLink,closeBtn);
+  inspector.append(inspTitle,inspStatus,inspActions,inspBody);
+  document.querySelector('main').append(inspector);
+
+  let evidenceTurn=0;
+  document.addEventListener('click',async(ev)=>{
+    if(ev.defaultPrevented||ev.button!==0||ev.metaKey||ev.ctrlKey||ev.shiftKey||ev.altKey)return;
+    const anchor=ev.target?.closest?ev.target.closest('a[href*="/api/schedule/v1/record/"]'):null;
+    if(!anchor||anchor.target==='_blank')return;
+    ev.preventDefault();
+    const myTurn=++evidenceTurn;
+    const href=anchor.getAttribute('href');
+    inspector.hidden=false;
+    rawLink.href=href;
+    inspStatus.textContent='Đang tải bằng chứng từ '+href+' …';
+    inspBody.textContent='';
+    inspector.scrollIntoView({behavior:'smooth',block:'nearest'});
+    try{
+      const res=await fetch(href,{headers:{Accept:'application/json'},credentials:'same-origin'});
+      const text=await res.text();
+      if(myTurn!==evidenceTurn)return;
+      inspStatus.textContent='HTTP '+res.status+' '+(res.ok?'OK':'ERROR')+' · '+href;
+      try{
+        const parsed=JSON.parse(text);
+        inspBody.textContent=JSON.stringify(parsed,null,2);
+      }catch{
+        inspBody.textContent=text;
+      }
+    }catch(err){
+      if(myTurn===evidenceTurn){
+        inspStatus.textContent='Lỗi kết nối khi tải bằng chứng: '+err.message;
+      }
+    }
+  });
+
   let generation=0;
   button.addEventListener('click',async()=>{
     const turn=++generation;result.textContent='Đang kiểm tra…';
@@ -35,6 +80,9 @@ document.addEventListener('DOMContentLoaded',()=>{
       if(!response.ok)throw Error('Status unavailable');validateStatus(body);
       if(turn!==generation)return;
       result.textContent='';
+      const statusBadge=document.createElement('p');
+      statusBadge.textContent='HTTP '+response.status+' OK · /api/schedule/v1/status';
+      result.append(statusBadge);
       for(const [name,component] of Object.entries(body.components)) {
         const line=document.createElement('p');line.textContent=name+': '+component.status;result.append(line);
         if(component.status==='ready') {
@@ -46,9 +94,13 @@ document.addEventListener('DOMContentLoaded',()=>{
               const r=await fetch('/api/schedule/v1/templates?dataset='+encodeURIComponent(name));const data=await r.json();
               if(viewTurn!==generation)return;
               if(!r.ok||data.contract_version!=='schedule-local-v1'||data.dataset!==name||data.run_id!==component.run_id||data.source_binding!==component.source_binding||data.data_mode!==component.data_mode||!Array.isArray(data.items))throw Error('identity');
+              const uniqTpl=new Set(data.items.map(x=>x?.template_id).filter(Boolean)).size;
+              const summary=document.createElement('p');
+              summary.textContent='HTTP '+r.status+' OK · '+data.items.length+' bản ghi gán vào '+uniqTpl+' template_id duy nhất:';
+              pane.append(summary);
               for(const row of data.items){
                 if(!row||typeof row.record_id!=='string'||row.run_id!==undefined&&row.run_id!==data.run_id)throw Error('record');
-                const link=document.createElement('a');link.textContent=row.record_id+' · '+row.assignment_status;
+                const link=document.createElement('a');link.textContent=row.record_id+' · '+(row.template_id||'')+' · '+row.assignment_status;
                 link.href='/api/schedule/v1/record/'+encodeURIComponent(name)+'/'+encodeURIComponent(row.record_id);
                 const text=document.createElement('p');text.append(link);pane.append(text);
               }
@@ -62,8 +114,8 @@ document.addEventListener('DOMContentLoaded',()=>{
       const pipeline=await fetch('/api/schedule/v1/pipeline');
       if(turn!==generation)return;
       const note=document.createElement('p');
-      if(pipeline.ok){const live=await pipeline.json();if(turn!==generation)return;validatePipeline(live,body);note.textContent='Giai đoạn: '+live.stage+' · Snapshot: '+live.job.snapshot_digest+' · Run live: '+live.run_id+' · ACK bền vững: '+live.durable_acks+' · Đã đối soát: '+live.complete;}
-      else note.textContent='Live receipt chưa được xác minh; ACK console vẫn LOCAL_SQLITE.';
+      if(pipeline.ok){const live=await pipeline.json();if(turn!==generation)return;validatePipeline(live,body);note.textContent='HTTP '+pipeline.status+' OK · Giai đoạn: '+live.stage+' · Snapshot: '+live.job.snapshot_digest+' · Run live: '+live.run_id+' · ACK bền vững: '+live.durable_acks+' · Đã đối soát: '+live.complete;}
+      else note.textContent='Live receipt chưa được xác minh (HTTP '+pipeline.status+'); ACK console vẫn LOCAL_SQLITE.';
       result.append(note);
     }catch(e){if(turn===generation)result.textContent='Không xác minh được trạng thái.';}
   });

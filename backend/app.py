@@ -247,7 +247,8 @@ def load_public(path: Path = ARTIFACT) -> tuple[dict, ...]:
 
 
 def create_app(artifact_path: Path = ARTIFACT, *, query_client=None, point_rule_controls=False,
-               schedule_local=False, schedule_state_root=None, w08_snapshot_reader=None, schedule_lab=False, pipeline_state_root=None) -> FastAPI:
+               schedule_local=False, schedule_state_root=None, w08_snapshot_reader=None, schedule_lab=False,
+               pipeline_state_root=None, custom_intake=False, custom_store=None, custom_state_root=None) -> FastAPI:
     if schedule_lab and not schedule_local:
         raise ValueError('schedule lab requires schedule local')
     if w08_snapshot_reader is not None:
@@ -290,6 +291,15 @@ def create_app(artifact_path: Path = ARTIFACT, *, query_client=None, point_rule_
         if derived is not None:
             from .upgrade_status import router_for as upgrade_router
             app.include_router(upgrade_router(derived,pipeline_state_root,w08_snapshot_reader))
+    if custom_intake:
+        from .custom_intake import router_for as custom_intake_router
+        if custom_store is not None:
+            resolved_custom_store = custom_store
+        else:
+            from poc.storage.custom_intake import SqliteCustomStore
+            cstate = custom_state_root or Path(__file__).resolve().parents[2] / '.n310-custom-intake-state'
+            resolved_custom_store = SqliteCustomStore(cstate)
+        app.include_router(custom_intake_router(resolved_custom_store))
 
     @app.get('/health')
     def health():
@@ -349,7 +359,11 @@ def create_app(artifact_path: Path = ARTIFACT, *, query_client=None, point_rule_
 
     @app.get('/static/{filename}')
     def static(filename: str):
-        names = ('app.js', 'styles.css', 'point-rule.js') + (('schedule.js', 'schedule.css', 'upgrade-status.js') if schedule_local else ())
+        names = (
+            ('app.js', 'styles.css', 'point-rule.js')
+            + (('schedule.js', 'schedule.css', 'upgrade-status.js') if schedule_local else ())
+            + (('intake.js', 'intake.css') if custom_intake else ())
+        )
         if filename not in names:
             raise HTTPException(404, detail='Not found')
         path = FRONTEND / filename
@@ -363,6 +377,14 @@ def create_app(artifact_path: Path = ARTIFACT, *, query_client=None, point_rule_
             path = FRONTEND / 'schedule.html'
             if not path.is_file():
                 raise HTTPException(404, detail='Schedule UI unavailable')
+            return FileResponse(path, media_type='text/html')
+
+    if custom_intake:
+        @app.get('/intake')
+        def intake_page():
+            path = FRONTEND / 'intake.html'
+            if not path.is_file():
+                raise HTTPException(404, detail='Custom intake UI unavailable')
             return FileResponse(path, media_type='text/html')
 
     return app
@@ -386,6 +408,9 @@ def main():
     parser.add_argument('--schedule-lab', action='store_true', help='enable registered development templates/groups and PUBLIC_SYNTHETIC lab')
     parser.add_argument('--schedule-state-root', type=Path, help='local project-confined schedule state directory')
     parser.add_argument('--pipeline-state-root',type=Path,help='fixed operator-selected live pipeline journal')
+    parser.add_argument('--custom-intake', action='store_true', help='enable opt-in loopback custom CSV/JSONL upload and explorer (/intake)')
+    parser.add_argument('--custom-storage', choices=('sqlite', 'opensearch'), default='sqlite', help='explicit storage backend for --custom-intake (default sqlite; opensearch requires index role permission on n310-custom-*)')
+    parser.add_argument('--custom-state-root', type=Path, help='local project-confined SQLite state root for custom intake when --custom-storage=sqlite')
     args = parser.parse_args()
     if args.host not in ('127.0.0.1', 'localhost', '::1'):
         parser.error('only loopback bind is allowed; LAN serving requires auth/TLS review')
@@ -395,6 +420,10 @@ def main():
         parser.error('--schedule-state-root requires --schedule-local')
     if args.schedule_lab and not args.schedule_local:
         parser.error('--schedule-lab requires --schedule-local')
+    if args.custom_state_root is not None and not args.custom_intake:
+        parser.error('--custom-state-root requires --custom-intake')
+    if args.custom_storage == 'opensearch' and not args.custom_intake:
+        parser.error('--custom-storage=opensearch requires --custom-intake')
     if (args.w08_ca_file or args.w08_secret_file) and not args.w08_opensearch:
         parser.error('W08 connection files require --w08-opensearch')
     try:
@@ -402,18 +431,28 @@ def main():
             parser.error('W08 and other source modes are mutually exclusive')
         if args.opensearch_query and args.public_artifact:
             parser.error('file and OpenSearch modes are mutually exclusive')
+        custom_store = None
+        if args.custom_intake and args.custom_storage == 'opensearch':
+            from poc.storage.custom_intake import local_custom_opensearch_store
+            custom_store = local_custom_opensearch_store(args.w08_ca_file, args.w08_secret_file)
         if args.w08_opensearch:
             from poc.storage.w08_snapshot import local_reader
             serving_app = create_app(w08_snapshot_reader=local_reader(args.w08_ca_file, args.w08_secret_file), point_rule_controls=args.point_rule_controls,
-                                     schedule_local=args.schedule_local, schedule_state_root=args.schedule_state_root, schedule_lab=args.schedule_lab, pipeline_state_root=args.pipeline_state_root)
+                                     schedule_local=args.schedule_local, schedule_state_root=args.schedule_state_root, schedule_lab=args.schedule_lab,
+                                     pipeline_state_root=args.pipeline_state_root, custom_intake=args.custom_intake, custom_store=custom_store,
+                                     custom_state_root=args.custom_state_root)
         elif args.opensearch_query:
             from poc.storage.query import reader_from_env
             serving_app = create_app(query_client=reader_from_env(), point_rule_controls=args.point_rule_controls,
-                                     schedule_local=args.schedule_local, schedule_state_root=args.schedule_state_root, schedule_lab=args.schedule_lab, pipeline_state_root=args.pipeline_state_root)
+                                     schedule_local=args.schedule_local, schedule_state_root=args.schedule_state_root, schedule_lab=args.schedule_lab,
+                                     pipeline_state_root=args.pipeline_state_root, custom_intake=args.custom_intake, custom_store=custom_store,
+                                     custom_state_root=args.custom_state_root)
         else:
             selected = choose_public_artifact(args.public_artifact)
             serving_app = create_app(selected, point_rule_controls=args.point_rule_controls,
-                                     schedule_local=args.schedule_local, schedule_state_root=args.schedule_state_root, schedule_lab=args.schedule_lab, pipeline_state_root=args.pipeline_state_root)
+                                     schedule_local=args.schedule_local, schedule_state_root=args.schedule_state_root, schedule_lab=args.schedule_lab,
+                                     pipeline_state_root=args.pipeline_state_root, custom_intake=args.custom_intake, custom_store=custom_store,
+                                     custom_state_root=args.custom_state_root)
     except (ValueError, OSError, KeyError) as exc:
         parser.error(f'public source invalid: {type(exc).__name__}')
     import uvicorn
