@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="/static/shell.css">
   <link rel="stylesheet" href="/static/styles.css">
   <script src="/static/shell.js" defer></script>
+  <script src="/static/filter-controls.js" defer></script>
   <script src="/static/point-rule.js" defer></script>
   <script src="/static/custom-explore.js" defer></script>
   <script src="/static/app.js" defer></script>
@@ -153,7 +154,7 @@
 
                 <label class="metric-filter search-grow" for="metric_name" hidden>
                   Tên phép đo (Metric)
-                  <input id="metric_name" name="metric_name" type="text" placeholder="vd: requests_per_second">
+                  <select id="metric_name" name="metric_name"><option value="">Tất cả phép đo</option></select>
                 </label>
 
                 <label class="anomaly-filter" for="explorer-stream" hidden>
@@ -175,25 +176,34 @@
               <div id="w08-filters-drawer" class="filter-expanded" hidden>
                 <label class="log-filter" for="severity">
                   Mức độ (Severity)
-                  <input id="severity" name="severity" type="text" placeholder="vd: INFO, WARN, ERROR">
+                  <select id="severity" name="severity"><option value="">Tất cả mức độ</option></select>
                 </label>
                 <label class="metric-filter" for="entity" hidden>
                   Đối tượng (Entity / Service)
-                  <input id="entity" name="entity" type="text" placeholder="vd: api-gateway">
+                  <select id="entity" name="entity"><option value="">Tất cả đối tượng</option></select>
                 </label>
                 <label for="source_id">
                   Mã nguồn con (Source ID)
-                  <input id="source_id" name="source_id" type="text" autocomplete="off" placeholder="Để trống: toàn bộ trong W08">
+                  <select id="source_id" name="source_id"><option value="">Mọi nguồn con</option></select>
+                </label>
+                <label for="w08-time-range">Khoảng thời gian
+                  <select id="w08-time-range">
+                    <option value="all">Toàn bộ thời gian</option>
+                    <option value="hour">1 giờ cuối của dữ liệu</option>
+                    <option value="day">24 giờ cuối của dữ liệu</option>
+                    <option value="week">7 ngày cuối của dữ liệu</option>
+                    <option value="custom">Chọn ngày giờ…</option>
+                  </select>
                 </label>
                 <label for="start">
-                  Từ thời điểm (ISO 8601 có múi giờ)
-                  <input id="start" name="start" type="text" placeholder="2026-12-20T00:00:00+07:00">
+                  Từ ngày giờ (UTC)
+                  <input id="start" name="start" type="datetime-local" step="0.001" disabled>
                 </label>
                 <label for="end">
-                  Đến thời điểm (ISO 8601 có múi giờ)
-                  <input id="end" name="end" type="text" placeholder="2026-12-21T00:00:00+07:00">
+                  Đến trước ngày giờ (UTC)
+                  <input id="end" name="end" type="datetime-local" step="0.001" disabled>
                 </label>
-                <p class="filter-hint">Khoảng <code>[start, end)</code> theo ISO 8601 có múi giờ (Z hoặc ±HH:MM).</p>
+                <p id="w08-filter-note" class="filter-hint" role="status" aria-live="polite">Lựa chọn được lấy từ nguồn đang xem.</p>
               </div>
             </form>
 
@@ -280,7 +290,7 @@
 
                 <label class="search-grow" for="point-rule-source">
                   Mã nguồn con (Source ID)
-                  <input id="point-rule-source" type="text" autocomplete="off" placeholder="Để trống: mọi nguồn trong dataset đang chọn">
+                  <select id="point-rule-source"><option value="">Mọi nguồn con</option></select>
                 </label>
 
                 <div class="toolbar-actions">
@@ -292,15 +302,24 @@
               </div>
 
               <div id="pr-filters-drawer" class="filter-expanded" hidden>
+                <label for="pr-time-range">Khoảng thời gian
+                  <select id="pr-time-range">
+                    <option value="all">Toàn bộ thời gian</option>
+                    <option value="hour">1 giờ cuối của dữ liệu</option>
+                    <option value="day">24 giờ cuối của dữ liệu</option>
+                    <option value="week">7 ngày cuối của dữ liệu</option>
+                    <option value="custom">Chọn ngày giờ…</option>
+                  </select>
+                </label>
                 <label for="point-rule-start">
-                  Từ thời điểm (ISO 8601 có múi giờ)
-                  <input id="point-rule-start" type="text" placeholder="2026-12-20T00:00:00+07:00">
+                  Từ ngày giờ (UTC)
+                  <input id="point-rule-start" type="datetime-local" step="0.001" disabled>
                 </label>
                 <label for="point-rule-end">
-                  Đến thời điểm (ISO 8601 có múi giờ)
-                  <input id="point-rule-end" type="text" placeholder="2026-12-21T00:00:00+07:00">
+                  Đến trước ngày giờ (UTC)
+                  <input id="point-rule-end" type="datetime-local" step="0.001" disabled>
                 </label>
-                <p class="filter-hint">Registered và Controls độc lập; không có cờ không đồng nghĩa bình thường.</p>
+                <p id="pr-filter-note" class="filter-hint" role="status" aria-live="polite">Lựa chọn được lấy từ bộ dữ liệu đang xem.</p>
               </div>
             </form>
 
@@ -341,7 +360,7 @@
             <div id="custom-detections-banner" class="submode-bar" hidden>
               <div>
                 <strong>Các bản ghi vượt ngưỡng Rule xem trước trên nguồn tùy chỉnh</strong>
-                <span class="muted-inline"> · Log: ERROR/CRITICAL/FATAL · Metric: giá trị ≥ ngưỡng</span>
+                <span class="muted-inline"> · Log: ERROR/CRITICAL (phân biệt hoa thường) · Metric: giá trị ≥ ngưỡng</span>
               </div>
               <button id="custom-goto-ml" type="button" class="btn-primary">Mở Phân tích ML (IF + Median/MAD) →</button>
             </div>
@@ -360,7 +379,7 @@
 
                 <label class="custom-metric-only search-grow" for="cf-metric-name" hidden>
                   Tên phép đo (Metric)
-                  <input id="cf-metric-name" type="text" placeholder="vd: cpu_usage, request_rate">
+                  <select id="cf-metric-name"><option value="">Tất cả phép đo</option></select>
                 </label>
 
                 <div class="toolbar-actions">
@@ -374,29 +393,38 @@
               <div id="custom-filters-drawer" class="filter-expanded" hidden>
                 <label class="custom-log-only" for="cf-severity">
                   Mức độ (Severity)
-                  <input id="cf-severity" type="text" placeholder="vd: INFO, WARN, ERROR">
+                  <select id="cf-severity"><option value="">Tất cả mức độ</option></select>
                 </label>
                 <label class="custom-metric-only" for="cf-entity" hidden>
                   Đối tượng (Service / Host)
-                  <input id="cf-entity" type="text" placeholder="vd: web-01, api-gateway">
+                  <select id="cf-entity"><option value="">Tất cả đối tượng</option></select>
                 </label>
                 <label class="custom-metric-only" for="cf-threshold" hidden>
                   Ngưỡng Rule Metric (≥)
                   <input id="cf-threshold" type="number" step="any" value="100">
                 </label>
                 <label for="cf-start">
-                  Từ thời điểm (ISO 8601 có múi giờ)
-                  <input id="cf-start" type="text" placeholder="2026-12-29T00:00:00+07:00">
+                  Từ ngày giờ (UTC)
+                  <input id="cf-start" type="datetime-local" step="0.001" disabled>
                 </label>
                 <label for="cf-end">
-                  Đến thời điểm (ISO 8601 có múi giờ)
-                  <input id="cf-end" type="text" placeholder="2026-12-30T00:00:00+07:00">
+                  Đến trước ngày giờ (UTC)
+                  <input id="cf-end" type="datetime-local" step="0.001" disabled>
+                </label>
+                <label for="cf-time-range">Khoảng thời gian
+                  <select id="cf-time-range">
+                    <option value="all">Toàn bộ thời gian</option>
+                    <option value="hour">1 giờ cuối của dữ liệu</option>
+                    <option value="day">24 giờ cuối của dữ liệu</option>
+                    <option value="week">7 ngày cuối của dữ liệu</option>
+                    <option value="custom">Chọn ngày giờ…</option>
+                  </select>
                 </label>
                 <label class="check-inline" for="cf-rule-only">
                   <input id="cf-rule-only" type="checkbox">
                   <span>Chỉ hiện bản ghi vượt ngưỡng Rule xem trước</span>
                 </label>
-                <p class="filter-hint">Khoảng <code>[start, end)</code> theo ISO 8601 có múi giờ.</p>
+                <p id="cf-filter-note" class="filter-hint" role="status" aria-live="polite">Lựa chọn được lấy từ nguồn đang xem.</p>
               </div>
             </form>
 

@@ -1,7 +1,7 @@
 """Opt-in loopback custom log/metric upload & explorer API.
 
 Isolated from registered W08 snapshots, frozen models, and private evaluation.
-Accepts bounded JSONL/CSV text payloads over JSON (no server path/URL input).
+Accepts bounded JSONL/CSV and BGL/Zookeeper .log text (no server path/URL input).
 """
 import base64
 import binascii
@@ -28,11 +28,11 @@ from poc.storage.opensearch import StorageError
 
 MAX_UPLOAD_BYTES = 2_000_000
 MAX_UPLOAD_ROWS = 5_000
-SAFE_FILENAME_RE = re.compile(r'^[A-Za-z0-9._-]{1,128}\.(?:jsonl|csv)$', re.IGNORECASE)
+SAFE_FILENAME_RE = re.compile(r'^[A-Za-z0-9._-]{1,128}\.(?:jsonl|csv|log)$', re.IGNORECASE)
 ALLOWED_REASONS = frozenset({
     'duplicate-key', 'nonfinite-json', 'missing-required-field', 'invalid-identifier',
     'unknown-field', 'missing-timestamp', 'invalid-timestamp', 'invalid-message',
-    'invalid-value', 'nonfinite-value', 'invalid-row',
+    'invalid-value', 'nonfinite-value', 'invalid-row', 'invalid-raw-log-line',
 })
 PREVIEW_NOTICE = (
     'Log tải lên áp luật B W08 (severity ERROR/CRITICAL, phân biệt hoa thường); '
@@ -45,7 +45,7 @@ class UploadPayload(BaseModel):
     model_config = ConfigDict(extra='forbid', strict=True)
 
     filename: str = Field(min_length=5, max_length=134)
-    format: str = Field(pattern='^(jsonl|csv)$')
+    format: str = Field(pattern='^(jsonl|csv|log)$')
     stream: str = Field(pattern='^(log|metric)$')
     source_id: str = Field(min_length=1, max_length=128)
     source_kind: str = Field(pattern='^(SYNTHETIC|PUBLIC_SYNTHETIC|PUBLIC_REAL|VNPT_AUTHORIZED)$')
@@ -76,9 +76,11 @@ def normalize_custom_text(
     max_bytes: int = MAX_UPLOAD_BYTES,
     max_rows: int = MAX_UPLOAD_ROWS,
 ) -> dict:
-    """Canonicalize & redact uploaded JSONL/CSV text using pinned pipeline rules."""
-    if fmt not in ('jsonl', 'csv'):
-        raise ValueError('format must be jsonl or csv')
+    """Parse uploaded text, then canonicalize/redact using pinned pipeline rules."""
+    if fmt not in ('jsonl', 'csv', 'log'):
+        raise ValueError('format must be jsonl, csv or log')
+    if fmt == 'log' and stream != 'log':
+        raise ValueError('.log uploads support the log stream only')
     if stream not in ('log', 'metric') or source_kind not in KINDS:
         raise ValueError('invalid stream or source_kind')
     _field(source_id, required=True)
@@ -91,7 +93,15 @@ def normalize_custom_text(
     text = content.lstrip('\ufeff')
     uploaded_at = datetime.now(timezone.utc).isoformat()
 
-    if fmt == 'jsonl':
+    detected_log_format = None
+    if fmt == 'log':
+        from .raw_log import detect_format, parse_line
+        lines = text.splitlines()
+        if len(lines) > max_rows:
+            raise ValueError(f'input exceeds max row limit ({max_rows})')
+        detected_log_format = detect_format(lines)
+        rows = ((f'line:{i}', line) for i, line in enumerate(lines, 1))
+    elif fmt == 'jsonl':
         rows = ((f'line:{i}', line) for i, line in enumerate(text.splitlines(), 1))
     else:
         reader = csv.DictReader(io.StringIO(text, newline=''), strict=True)
@@ -113,7 +123,9 @@ def normalize_custom_text(
                 counts['skipped'] += 1
                 continue
             try:
-                if isinstance(raw, str):
+                if fmt == 'log':
+                    row = parse_line(raw, detected_log_format)
+                elif isinstance(raw, str):
                     row = json.loads(
                         raw,
                         object_pairs_hook=_pairs,
@@ -151,6 +163,7 @@ def normalize_custom_text(
 
     return {
         'file_sha256': digest,
+        'detected_log_format': detected_log_format,
         'records': records,
         'quarantine': quarantine,
         'counts': counts,
@@ -241,7 +254,8 @@ def router_for(store) -> APIRouter:
             'indices': INDEX_FOR_STREAM,
             'max_bytes': MAX_UPLOAD_BYTES,
             'max_rows': MAX_UPLOAD_ROWS,
-            'supported_formats': ['jsonl', 'csv'],
+            'supported_formats': ['jsonl', 'csv', 'log'],
+            'raw_log_formats': ['bgl', 'zookeeper'],
             'supported_kinds': sorted(KINDS),
             'sources': sources,
             'notice': PREVIEW_NOTICE,
@@ -250,7 +264,7 @@ def router_for(store) -> APIRouter:
     @router.post('/uploads')
     def upload_file(payload: UploadPayload):
         if not SAFE_FILENAME_RE.fullmatch(payload.filename):
-            raise HTTPException(422, detail='Filename must be a safe .jsonl or .csv name without path separators')
+            raise HTTPException(422, detail='Filename must be a safe .jsonl, .csv or .log name without path separators')
         expected_ext = '.' + payload.format
         if not payload.filename.lower().endswith(expected_ext):
             raise HTTPException(422, detail=f'Filename extension must match format ({expected_ext})')
@@ -292,6 +306,8 @@ def router_for(store) -> APIRouter:
             'source_id': payload.source_id,
             'source_kind': payload.source_kind,
             'filename': payload.filename,
+            'input_format': payload.format,
+            'detected_log_format': normalized['detected_log_format'],
             'file_sha256': normalized['file_sha256'],
             'counts': counts,
             'rule_summary': _upload_rule_summary(payload.stream, normalized['records']),
@@ -300,6 +316,22 @@ def router_for(store) -> APIRouter:
             'quarantine_truncated': len(normalized['quarantine']) > 50,
             'notice': PREVIEW_NOTICE,
         }
+
+    @router.get('/filter-options')
+    def filter_options(stream: str = Query('log', pattern='^(log|metric)$'),
+                       source_id: str = Query(..., min_length=1, max_length=128)):
+        if not IDENT.fullmatch(source_id):
+            raise HTTPException(422, detail='Invalid source_id identifier')
+        try:
+            batch = store.query(stream, source_id=source_id, limit=MAX_UPLOAD_ROWS)
+        except StorageError:
+            raise HTTPException(503, detail='Custom intake storage unavailable') from None
+        if batch['total'] > MAX_UPLOAD_ROWS or len(batch['items']) != batch['total']:
+            raise HTTPException(422, detail='Filter choices require a complete source of at most 5000 records')
+        if any(r.get('source_id') != source_id or r.get('stream') != stream for r in batch['items']):
+            raise HTTPException(503, detail='Filter source identity unavailable')
+        from .filter_options import build_options
+        return build_options(batch['items'], stream=stream, source_id=source_id)
 
     @router.get('/rules-v2')
     def log_rules_v2(source_id: str = Query(..., min_length=1, max_length=128),

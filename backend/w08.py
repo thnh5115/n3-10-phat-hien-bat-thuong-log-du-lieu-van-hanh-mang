@@ -70,6 +70,12 @@ def router_for(docs, *, real_mode=False, query_mode=False, snapshot_reader=None)
             raise HTTPException(503, detail='W08 explorer unavailable in live-query mode')
         return logs, metrics, registry
 
+    @router.get('/filter-options')
+    def filter_options(stream: str = Query('log', pattern='^(log|metric)$')):
+        from .filter_options import build_options
+        current_logs, current_metrics, _ = available()
+        return build_options(current_logs if stream == 'log' else current_metrics, stream=stream)
+
     def page(rows, kind, limit, cursor, filters, *, data_mode=mode):
         signature = hashlib.sha256(json.dumps([VERSION, snapshot, kind, filters, limit],
                                               sort_keys=True).encode()).hexdigest()

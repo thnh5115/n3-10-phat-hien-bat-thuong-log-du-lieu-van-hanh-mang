@@ -157,13 +157,13 @@
         <button id="close-upload" type="button" class="btn" aria-label="Đóng hộp thoại tải tệp">×</button>
       </div>
 
-      <p class="dialog-lead">Tệp <code>.jsonl</code> hoặc <code>.csv</code>, tự động chuẩn hóa và khử nhạy cảm. <span id="upload-limits" class="badge muted">Tối đa 2 MB · 5.000 dòng</span></p>
+      <p class="dialog-lead">Tệp <code>.log</code> (BGL / Zookeeper), <code>.jsonl</code> hoặc <code>.csv</code>, tự động chuẩn hóa và khử nhạy cảm. <span id="upload-limits" class="badge muted">Tối đa 2 MB · 5.000 dòng</span></p>
 
       <form id="upload-form" class="upload-form">
         <label for="upload-file" class="drop-zone">
-          <strong>Chọn tệp JSONL hoặc CSV từ máy tính</strong>
-          <small>Nhấp để chọn tệp <code>.jsonl</code> hoặc <code>.csv</code> (tự động điền định dạng, tên tệp và nội dung bên dưới)</small>
-          <input id="upload-file" type="file" accept=".jsonl,.csv,text/csv,application/json,text/plain">
+          <strong>Chọn tệp LOG, JSONL hoặc CSV từ máy tính</strong>
+          <small>Tệp .log được tự nhận diện BGL / Zookeeper và chuẩn hóa để phân tích. Zookeeper giữ nguyên thời gian chưa rõ múi giờ.</small>
+          <input id="upload-file" type="file" accept=".log,.jsonl,.csv,text/csv,application/json,text/plain">
         </label>
 
         <div class="upload-grid">
@@ -180,6 +180,7 @@
             <select id="upload-format" name="format">
               <option value="jsonl">JSONL (.jsonl)</option>
               <option value="csv">CSV (.csv)</option>
+              <option id="upload-format-log" value="log">LOG (.log) — tự nhận diện BGL / Zookeeper</option>
             </select>
           </label>
 
@@ -213,7 +214,7 @@
           <summary>Dán nội dung trực tiếp hoặc dùng dữ liệu mẫu</summary>
           <div class="paste-body">
             <label for="upload-content">
-              Nội dung JSONL / CSV
+              Nội dung LOG / JSONL / CSV
               <textarea id="upload-content" rows="6" placeholder='{"timestamp":"2026-12-29T10:00:00+07:00","message":"service started","severity":"INFO","service":"api-gw"}'></textarea>
             </label>
             <div class="paste-tools">
@@ -229,7 +230,7 @@
         </div>
       </form>
 
-      <p id="upload-status" class="status-bar dialog-status" role="status" aria-live="polite">Chọn tệp .jsonl/.csv hoặc bấm “Điền dữ liệu mẫu” rồi tải lên.</p>
+      <p id="upload-status" class="status-bar dialog-status" role="status" aria-live="polite">Chọn tệp .log/.jsonl/.csv hoặc bấm “Điền dữ liệu mẫu” rồi tải lên.</p>
       <div id="upload-summary" class="summary-box" hidden></div>
       <div id="quarantine-box" class="quarantine-box" hidden></div>
       <div id="upload-next-actions" class="source-actions" hidden></div>

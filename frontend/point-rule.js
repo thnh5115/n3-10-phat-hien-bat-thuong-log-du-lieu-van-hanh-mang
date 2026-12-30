@@ -17,6 +17,11 @@
     onSummary: null,
   };
   const display = (v) => (v === null || v === undefined || v === '' ? 'Chưa có dữ liệu' : String(v));
+  const filterUI = typeof window !== 'undefined' ? window.N310Filters?.create({
+    fields: { source_id: 'point-rule-source' }, start: 'point-rule-start', end: 'point-rule-end',
+    range: 'pr-time-range', note: 'pr-filter-note',
+    onChange() { if (state.active) { state.filters = readFilters(); reset(); load(); } },
+  }) : null;
 
   function node(tag, content, className) {
     const element = document.createElement(tag);
@@ -74,7 +79,9 @@
   function readFilters() {
     const filters = { dataset: $('dataset').value, stream: $('stream').value, limit: '20' };
     for (const [name, id] of [['source_id', 'source'], ['start', 'start'], ['end', 'end']]) {
-      if ($(id).value.trim()) filters[name] = $(id).value.trim();
+      const value = $(id).value.trim();
+      if (value) filters[name] = name !== 'source_id' && typeof window !== 'undefined'
+        ? window.N310Filters?.utcValue(value) ?? value : value;
     }
     return filters;
   }
@@ -93,6 +100,7 @@
   }
 
   function clearFilters() {
+    filterUI?.reset();
     for (const id of ['source', 'start', 'end']) {
       if ($(id)) $(id).value = '';
     }
@@ -459,19 +467,23 @@
     }
   }
 
-  function activate({ dataset = 'registered', stream = 'log', onSummary = null } = {}) {
+  async function activate({ dataset = 'registered', stream = 'log', onSummary = null } = {}) {
     state.active = true;
     state.onSummary = onSummary;
     $('dataset').value = dataset === 'controls' ? 'controls' : 'registered';
     $('stream').value = stream === 'metric' ? 'metric' : 'log';
     syncStreamSegmented($('stream').value);
     $('workspace').hidden = false;
+    const binding = { dataset: $('dataset').value, stream: $('stream').value };
+    if (filterUI && !await filterUI.load(`${base}/filter-options?${new URLSearchParams(binding)}`, binding)) return;
+    if (!state.active) return;
     state.filters = readFilters();
     reset();
     load();
   }
 
   function deactivate() {
+    filterUI?.cancel();
     state.active = false;
     reset();
     $('workspace').hidden = true;
@@ -538,20 +550,14 @@
   });
   $('dataset').addEventListener('change', () => {
     $('source').value = '';
-    state.filters = readFilters();
-    reset();
-    load();
+    activate({ dataset: $('dataset').value, stream: $('stream').value, onSummary: state.onSummary });
   });
   $('stream').addEventListener('change', () => {
     syncStreamSegmented($('stream').value);
-    state.filters = readFilters();
-    reset();
-    load();
+    activate({ dataset: $('dataset').value, stream: $('stream').value, onSummary: state.onSummary });
   });
   $('refresh').addEventListener('click', () => {
-    state.filters = readFilters();
-    reset();
-    load();
+    activate({ dataset: $('dataset').value, stream: $('stream').value, onSummary: state.onSummary });
   });
   $('next').addEventListener('click', () => {
     if (state.cursors[state.page + 1] === undefined) return;

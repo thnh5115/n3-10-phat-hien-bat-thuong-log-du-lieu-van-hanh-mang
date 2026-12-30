@@ -350,6 +350,14 @@
     detailSequence: 0,
   };
   const explorerNames = { logs: 'Nhật ký', metrics: 'Đo lường', anomalies: 'Phát hiện' };
+  const filterUI = typeof window !== 'undefined' ? window.N310Filters?.create({
+    fields: { severity: 'severity', source_id: 'source_id', metric_name: 'metric_name', entity: 'entity' },
+    start: 'start', end: 'end', range: 'w08-time-range', note: 'w08-filter-note',
+    onChange() {
+      if (ctx.scope !== 'w08' || (ctx.view !== 'records' && ctx.detectMode !== 'anomalies')) return;
+      explorer.filters = readExplorerFilters(); resetExplorer(); loadExplorer();
+    },
+  }) : null;
   const text = (tag, content) => node(tag, value(content));
 
   function explorerStatus(message, mode = '') {
@@ -362,12 +370,14 @@
   }
 
   function clearW08FilterInputs() {
+    filterUI?.reset();
     for (const id of ['source_id', 'start', 'end', 'keyword', 'severity', 'metric_name', 'entity']) {
       if ($(id)) $(id).value = '';
     }
   }
 
   function abortW08AndLegacy() {
+    filterUI?.cancel();
     explorer.sequence += 1;
     explorer.detailSequence += 1;
     explorer.request?.abort();
@@ -389,7 +399,7 @@
     if ($('w08-stream-metric')) $('w08-stream-metric').setAttribute('aria-pressed', String(activeStream === 'metric'));
   }
 
-  function changeView(view) {
+  async function changeView(view) {
     explorer.view = view;
     explorer.sequence += 1;
     explorer.request?.abort();
@@ -417,6 +427,9 @@
     $('metric-chart').hidden = view !== 'metrics';
     syncW08StreamButtons(view);
     resetExplorer();
+    const stream = view === 'metrics' ? 'metric' : view === 'logs' ? 'log' : $('explorer-stream').value;
+    if (filterUI && !await filterUI.load(`/api/w08/filter-options?stream=${stream}`, { stream })) return;
+    if (explorer.view !== view) return;
     explorer.filters = readExplorerFilters();
     loadExplorer();
   }
@@ -430,7 +443,8 @@
     const filters = Object.fromEntries(
       fields
         .filter((key) => key !== 'stream' && $(key)?.value.trim())
-        .map((key) => [key, $(key).value.trim()])
+        .map((key) => [key, (key === 'start' || key === 'end') && typeof window !== 'undefined'
+          ? window.N310Filters?.utcValue($(key).value.trim()) ?? $(key).value.trim() : $(key).value.trim()])
     );
     if (explorer.view === 'anomalies') filters.stream = $('explorer-stream').value;
     return filters;

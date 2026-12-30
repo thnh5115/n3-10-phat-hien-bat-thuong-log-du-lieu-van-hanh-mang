@@ -32,6 +32,16 @@
   };
 
   const display = (v) => (v === null || v === undefined || v === '' ? 'Chưa có dữ liệu' : String(v));
+  const filterUI = typeof window !== 'undefined' ? window.N310Filters?.create({
+    fields: { severity: 'cf-severity', metric_name: 'cf-metric-name', entity: 'cf-entity' },
+    start: 'cf-start', end: 'cf-end', range: 'cf-time-range', note: 'cf-filter-note',
+    onChange() { if (state.active && state.view !== 'analysis') applyCustomFiltersAndLoad(); },
+  }) : null;
+
+  function loadFilterChoices() {
+    const params = new URLSearchParams({ stream: state.stream, source_id: state.sourceId });
+    return filterUI?.load(`${base}/filter-options?${params}`, { stream: state.stream, source_id: state.sourceId });
+  }
 
   function ruleLabel(rule) {
     if (rule?.flagged === true && rule?.scoreable !== false) {
@@ -179,6 +189,7 @@
   }
 
   function clearFilters() {
+    filterUI?.reset();
     for (const id of ['cf-start', 'cf-end', 'cf-keyword', 'cf-severity', 'cf-metric-name', 'cf-entity']) {
       if ($(id)) $(id).value = '';
     }
@@ -187,6 +198,7 @@
   }
 
   function deactivate() {
+    filterUI?.cancel();
     state.active = false;
     state.sequence += 1;
     state.detailSequence += 1;
@@ -238,7 +250,10 @@
         : [['metric_name', 'cf-metric-name'], ['entity', 'cf-entity']]),
     ];
     for (const [param, id] of fields) {
-      const val = $(id)?.value.trim();
+      let val = $(id)?.value.trim();
+      if ((param === 'start' || param === 'end') && typeof window !== 'undefined') {
+        val = window.N310Filters?.utcValue(val) ?? val;
+      }
       if (val) filters[param] = val;
     }
     if (state.view === 'detections' || $('cf-rule-only')?.checked) {
@@ -885,6 +900,8 @@
       $('cf-rule-only').disabled = state.view === 'detections';
     }
     syncCustomStreamUI();
+    await loadFilterChoices();
+    if (!state.active || mySeq !== state.sequence) return;
     applyCustomFiltersAndLoad();
   }
 
@@ -923,6 +940,9 @@
       applyCustomFiltersAndLoad();
     });
   }
+  $('cf-rule-only')?.addEventListener('change', () => {
+    if (state.active && state.view !== 'analysis') applyCustomFiltersAndLoad();
+  });
 
   if ($('custom-explorer-reset')) {
     $('custom-explorer-reset').addEventListener('click', () => {
@@ -934,7 +954,11 @@
   }
 
   if ($('custom-explorer-refresh')) {
-    $('custom-explorer-refresh').addEventListener('click', () => loadCustomRecords());
+    $('custom-explorer-refresh').addEventListener('click', async () => {
+      const source = state.sourceId, stream = state.stream;
+      await loadFilterChoices();
+      if (state.active && source === state.sourceId && stream === state.stream) applyCustomFiltersAndLoad();
+    });
   }
 
   if ($('custom-page-next')) {

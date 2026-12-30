@@ -12,7 +12,12 @@ def test_explorer_shell_has_real_forms_paging_and_accessible_metric_output():
                   'id="page-next"', 'id="page-back"', 'id="metric-table"',
                   'id="metric-chart"', 'id="explorer-detail"', 'aria-live="polite"'):
         assert token in html
-    assert 'datetime-local' not in html
+    # Calendar input is explicitly UTC; serialization is covered by JS units.
+    assert 'id="start" name="start" type="datetime-local"' in html
+    assert 'id="end" name="end" type="datetime-local"' in html
+    assert 'Từ ngày giờ (UTC)' in html
+    assert 'src="/static/filter-controls.js"' in html
+    assert 'N310Filters?.utcValue' in (ROOT / 'app.js').read_text(encoding='utf-8')
 
 
 def test_explorer_api_contract_and_safe_navigation():

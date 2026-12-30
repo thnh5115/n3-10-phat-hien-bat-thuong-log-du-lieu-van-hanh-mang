@@ -12,6 +12,9 @@
     sources: [],
     lastQuarantine: [],
     pendingDelete: null,
+    fileReadVersion: 0,
+    selectedFileText: null,
+    selectedFilePreview: null,
   };
 
   const display = (v) => (v === null || v === undefined || v === '' ? 'Chưa có dữ liệu' : String(v));
@@ -182,6 +185,14 @@
 
   function sampleData(stream, fmt) {
     if (stream === 'log') {
+      if (fmt === 'log') {
+        return [
+          '2026-12-30 09:00:00,000 - INFO [main:DemoServer@10] - Service started',
+          '2026-12-30 09:00:01,000 - WARN [main:DemoServer@11] - Request timed out',
+          '2026-12-30 09:00:02,000 - ERROR [main:DemoServer@12] - Connection refused',
+          '2026-12-30 09:00:03,000 - INFO [main:DemoServer@13] - Service ready',
+        ].join('\n');
+      }
       if (fmt === 'csv') {
         return [
           'timestamp,severity,service,host,message',
@@ -265,7 +276,7 @@
       emptyWrap.append(
         node('span', '+', 'empty-icon'),
         node('h3', 'Kho nguồn tùy chỉnh đang trống'),
-        node('p', 'Tải lên tệp .jsonl hoặc .csv (tối đa 2 MB / 5.000 dòng) để chuẩn hóa, khử nhạy cảm và chạy phân tích ML.')
+        node('p', 'Tải lên .log (BGL / Zookeeper), .jsonl hoặc .csv (tối đa 2 MB / 5.000 dòng) để chuẩn hóa, khử nhạy cảm và phân tích ML.')
       );
       const btn = node('button', '+ Tải tệp mới', 'btn-primary');
       btn.type = 'button';
@@ -444,6 +455,7 @@
       ['Đầu vào / Hợp lệ / ACK', `${c.input} / ${c.accepted} / ${c.acked}`],
       ['Cách ly / Trùng / Bỏ qua', `${c.quarantined} / ${c.duplicates} / ${c.skipped}`],
       ['Tệp & SHA-256', `${display(res.filename)} · ${display(res.file_sha256)}`],
+      ['Định dạng nhận diện', res.detected_log_format ? `${res.detected_log_format.toUpperCase()} (.log) · đã tự chuẩn hóa` : display(res.input_format)],
     ].forEach(([label, val]) => addField(dl, label, val));
     body.append(dl);
     renderUploadRules(body, rs, res.stream || stream);
@@ -480,14 +492,21 @@
     const source_kind = $('upload-source-kind').value;
     const filename = $('upload-filename').value.trim();
     const authorized_local = $('upload-authorized').checked;
-    const content = $('upload-content').value;
+    const preview = $('upload-content').value;
+    // Textareas normalize CRLF to LF; preserve selected-file bytes for provenance.
+    const content = state.selectedFileText !== null && state.selectedFilePreview === preview
+      ? state.selectedFileText : preview;
 
     $('upload-summary').hidden = true;
     $('quarantine-box').hidden = true;
     $('upload-next-actions').hidden = true;
 
     if (!source_id || !filename || !content.trim()) {
-      setStatus('upload-status', 'Vui lòng nhập Mã nguồn (Source ID), tên tệp và nội dung tệp (.jsonl/.csv).', 'error');
+      setStatus('upload-status', 'Vui lòng nhập Mã nguồn (Source ID), tên tệp và nội dung tệp (.log/.jsonl/.csv).', 'error');
+      return;
+    }
+    if (format === 'log' && stream !== 'log') {
+      setStatus('upload-status', 'Tệp .log BGL / Zookeeper chỉ hỗ trợ luồng Nhật ký (Log).', 'error');
       return;
     }
     const byteSize = new TextEncoder().encode(content).length;
@@ -594,6 +613,16 @@
 
   $('upload-stream').addEventListener('change', () => {
     const stream = $('upload-stream').value;
+    $('upload-format-log').disabled = stream !== 'log';
+    if (stream === 'metric' && $('upload-format').value === 'log') {
+      state.fileReadVersion += 1;
+      state.selectedFileText = state.selectedFilePreview = null;
+      $('upload-format').value = 'jsonl';
+      $('upload-file').value = '';
+      $('upload-content').value = '';
+      $('upload-filename').value = 'sample-metric.jsonl';
+      setStatus('upload-status', 'Luồng Metric dùng JSONL hoặc CSV; hãy chọn lại tệp.', 'ready');
+    }
     const fmt = $('upload-format').value;
     if ($('upload-source-id').value.startsWith('custom-demo-')) {
       $('upload-source-id').value = `custom-demo-${stream}`;
@@ -604,6 +633,10 @@
   });
 
   $('upload-format').addEventListener('change', () => {
+    if ($('upload-format').value === 'log') {
+      $('upload-stream').value = 'log';
+      $('upload-format-log').disabled = false;
+    }
     const stream = $('upload-stream').value;
     const fmt = $('upload-format').value;
     if ($('upload-filename').value.startsWith('sample-')) {
@@ -612,8 +645,11 @@
   });
 
   $('upload-file').addEventListener('change', async (event) => {
+    const version = ++state.fileReadVersion;
     const file = event.target.files?.[0];
+    state.selectedFileText = state.selectedFilePreview = null;
     if (!file) return;
+    $('upload-content').value = '';
     if (file.size > state.maxBytes) {
       setStatus('upload-status', `Tệp quá lớn (${file.size} bytes > giới hạn ${state.maxBytes} bytes).`, 'error');
       return;
@@ -621,18 +657,32 @@
     const lower = file.name.toLowerCase();
     if (lower.endsWith('.csv')) $('upload-format').value = 'csv';
     else if (lower.endsWith('.jsonl')) $('upload-format').value = 'jsonl';
+    else if (lower.endsWith('.log')) {
+      $('upload-format').value = 'log';
+      $('upload-stream').value = 'log';
+      $('upload-format-log').disabled = false;
+    } else {
+      setStatus('upload-status', 'Chỉ hỗ trợ tệp .log (BGL / Zookeeper), .jsonl hoặc .csv.', 'error');
+      return;
+    }
     $('upload-filename').value = file.name;
     try {
       const text = await file.text();
+      if (version !== state.fileReadVersion) return;
       $('upload-content').value = text;
+      state.selectedFileText = text;
+      state.selectedFilePreview = $('upload-content').value;
       $('paste-details').open = true;
       setStatus('upload-status', `Đã đọc tệp ${file.name} (${file.size} bytes). Kiểm tra thông tin và nhấn “Tải lên & Nạp vào kho”.`, 'ready');
     } catch {
+      if (version !== state.fileReadVersion) return;
       setStatus('upload-status', 'Không đọc được nội dung tệp cục bộ.', 'error');
     }
   });
 
   $('fill-sample').addEventListener('click', () => {
+    state.fileReadVersion += 1;
+    state.selectedFileText = state.selectedFilePreview = null;
     const stream = $('upload-stream').value;
     const fmt = $('upload-format').value;
     $('upload-source-id').value = `custom-demo-${stream}`;
@@ -646,6 +696,8 @@
   });
 
   $('clear-form').addEventListener('click', () => {
+    state.fileReadVersion += 1;
+    state.selectedFileText = state.selectedFilePreview = null;
     $('upload-file').value = '';
     $('upload-content').value = '';
     $('upload-summary').hidden = true;
@@ -655,6 +707,10 @@
   });
 
   $('upload-form').addEventListener('submit', handleUpload);
+  $('upload-content').addEventListener('input', () => {
+    state.fileReadVersion += 1;
+    state.selectedFileText = state.selectedFilePreview = null;
+  });
   $('refresh-sources').addEventListener('click', () => {
     loadCapabilities();
     probeBuiltinStatus();

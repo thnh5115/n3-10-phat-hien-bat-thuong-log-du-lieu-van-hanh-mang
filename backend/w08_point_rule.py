@@ -192,6 +192,13 @@ def router_for(*, controls=False):
         return {'contract_version': CONTRACT, 'data_mode': 'SYNTHETIC', 'dataset': dataset,
                 'run_id': result['run_id'], 'recipe_id': RECIPE, 'coverage_verified': True}
 
+    @router.get('/filter-options')
+    def filter_options(dataset: str = Query('registered', pattern='^(registered|controls)$'),
+                       stream: str = Query('log', pattern='^(log|metric)$')):
+        from .filter_options import build_options
+        result = checked(dataset)
+        return build_options(result['rows'][stream], stream=stream, dataset=dataset)
+
     @router.get('/anomalies')
     def anomalies(dataset: str = Query('registered', pattern='^(registered|controls)$'),
                   stream: str | None = Query(None, pattern='^(log|metric)$'), source_id: str | None = None,
