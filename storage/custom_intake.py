@@ -24,7 +24,11 @@ CONTRACT_VERSION = 'n310-custom-intake-v1'
 OWNER_TAG = 'n310-custom-intake-v1'
 INDEX_FOR_STREAM = {'log': 'n310-custom-logs', 'metric': 'n310-custom-metrics'}
 RECORD_ID_RE = re.compile(r'^[0-9a-f]{64}$')
-LOG_RULE_SEVERITIES = frozenset({'ERROR', 'CRITICAL', 'FATAL'})
+# Same case-sensitive log contract as contracts/w08-point-rule-config.json.
+# Keep the frozen W08 producer/config/fixtures unchanged.
+LOG_RULE_VERSION = 'w08-point-rule-v0.1'
+LOG_ALLOWED_SEVERITIES = frozenset({'INFO', 'WARN', 'ERROR', 'CRITICAL'})
+LOG_RULE_SEVERITIES = frozenset({'ERROR', 'CRITICAL'})
 
 LOG_MAPPING = {
     'settings': {'number_of_shards': 1, 'number_of_replicas': 0},
@@ -88,20 +92,23 @@ def _escape_wildcard(value: str) -> str:
 
 
 def evaluate_preview_rule(record: dict, *, metric_threshold: float = 100.0) -> dict:
-    """Deterministic preview-only rule check; never ML/IF or incident truth."""
+    """W08 B log semantics; metrics retain the configurable custom preview."""
     stream = record.get('stream')
     if stream == 'log':
         severity = record.get('severity')
-        sev_upper = severity.upper() if isinstance(severity, str) else ''
-        flagged = sev_upper in LOG_RULE_SEVERITIES
+        scoreable = isinstance(severity, str) and severity in LOG_ALLOWED_SEVERITIES
+        flagged = severity in LOG_RULE_SEVERITIES if scoreable else None
         return {
-            'method': 'custom_preview_rule_only',
+            'method': 'rule_only',
+            'rule_version': LOG_RULE_VERSION,
             'feature': 'severity',
             'comparator': 'in',
             'threshold': sorted(LOG_RULE_SEVERITIES),
             'observed': severity,
             'flagged': flagged,
-            'scoreable': severity is not None,
+            'scoreable': scoreable,
+            'status': 'scored' if scoreable else 'not_scoreable',
+            'reason': None if scoreable else 'unknown-severity',
         }
     value = record.get('value')
     scoreable = isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
@@ -300,7 +307,7 @@ class OpenSearchCustomStore:
             if keyword:
                 filters.append({'wildcard': {'message_redacted.raw': {'value': f'*{_escape_wildcard(keyword)}*', 'case_insensitive': True}}})
             if rule_only_flagged:
-                filters.append({'terms': {'severity': sorted(LOG_RULE_SEVERITIES) + [s.lower() for s in sorted(LOG_RULE_SEVERITIES)]}})
+                filters.append({'terms': {'severity': sorted(LOG_RULE_SEVERITIES)}})
         else:
             if metric_name:
                 filters.append({'term': {'metric_name': metric_name}})

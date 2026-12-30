@@ -4,59 +4,569 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
-  <title>N3.10 · Lab anomaly explorer</title>
+  <title>N3.10 — Khám phá &amp; Phân tích</title>
+  <link rel="stylesheet" href="/static/shell.css">
   <link rel="stylesheet" href="/static/styles.css">
-  <script src="/static/app.js" defer></script>
+  <script src="/static/shell.js" defer></script>
   <script src="/static/point-rule.js" defer></script>
+  <script src="/static/custom-explore.js" defer></script>
+  <script src="/static/app.js" defer></script>
 </head>
 <body>
-  <a class="skip" href="#results">Bỏ qua điều hướng</a>
-  <header class="topbar">
-    <div class="brand"><span class="brand-mark" aria-hidden="true">N3</span><span>N3.10 <small>/ RESEARCH LAB</small></span></div>
-    <span class="environment">● LOCAL / LAB ONLY</span>
-  </header>
-  <main class="container">
-    <div class="intro"><div><p class="eyebrow">OBSERVABILITY / DETECTION WORKSPACE</p><h1>Tín hiệu cần kiểm tra<span class="accent">.</span></h1><p class="lead">Khám phá phát hiện theo từng luồng, kiểm chứng điều kiện và nguồn chứng cứ. Không phải giám sát mạng sản xuất.</p></div><div class="disclaimer"><strong>Phạm vi nghiên cứu</strong><p id="source-scope" role="status" aria-live="polite">Đang kiểm tra nguồn dữ liệu. Phát hiện ≠ sự cố hoặc nguyên nhân gốc; không phải kết quả VNPT.</p><p id="data-origin">Nguồn dữ liệu: chưa xác định</p><p id="storage-origin" aria-live="polite">Kho dữ liệu chưa xác minh.</p></div></div>
-    <nav class="view-tabs" aria-label="Chế độ khám phá"><button id="view-logs" type="button" aria-pressed="false">Nhật ký</button><button id="view-metrics" type="button" aria-pressed="false">Đo lường</button><button id="view-anomalies" type="button" aria-pressed="false">Phát hiện (phân trang)</button><button id="view-legacy" type="button" aria-pressed="true">Danh sách cũ (20 mục)</button><button id="view-point-rule" type="button" aria-pressed="false">Rule-only W08 (synthetic)</button></nav>
-    <section id="explorer" class="workspace" aria-label="Khám phá bản ghi" hidden>
-      <div class="section-heading"><div><p class="eyebrow">BẢN GHI / CHỈ ĐỌC</p><h2 id="explorer-title">Nhật ký</h2></div><span id="explorer-mode" class="scope">Nguồn chưa xác định</span></div>
-      <p class="notice">Thời gian lọc nhập ISO 8601 có múi giờ rõ ràng (ví dụ 2026-12-20T00:00:00+07:00); khoảng [start, end). Không tự chuyển thời gian nguồn chưa biết múi giờ thành UTC.</p>
-      <form id="explorer-form" class="filter-grid">
-        <label>Nguồn <input id="source_id" name="source_id" type="text" autocomplete="off"></label>
-        <label>Từ (ISO 8601 có offset) <input id="start" name="start" type="text" placeholder="2026-12-20T00:00:00+07:00"></label>
-        <label>Đến (ISO 8601 có offset) <input id="end" name="end" type="text" placeholder="2026-12-21T00:00:00+07:00"></label>
-        <label class="anomaly-filter" hidden>Luồng phát hiện <select id="explorer-stream" name="stream"><option value="log">Log</option><option value="metric">Metric</option></select></label>
-        <label class="log-filter">Từ khóa nguyên văn <input id="keyword" name="keyword" type="search"></label>
-        <label class="log-filter">Mức độ <input id="severity" name="severity" type="text"></label>
-        <label class="metric-filter" hidden>Tên metric <input id="metric_name" name="metric_name" type="text"></label>
-        <label class="metric-filter" hidden>Entity <input id="entity" name="entity" type="text"></label>
-        <button type="submit">Áp dụng bộ lọc</button><button id="explorer-refresh" type="button">Nạp lại</button>
-      </form>
-      <p id="explorer-status" class="status" role="status" aria-live="polite">Chọn một chế độ khám phá.</p>
-      <div class="explorer-layout"><div><div class="panel-head"><h2>Kết quả</h2><span id="explorer-count" class="count">—</span></div><p id="page-info" class="notice">Chưa có trang.</p><div id="explorer-results" class="results" tabindex="-1"></div><div class="page-controls"><button id="page-back" type="button" disabled>Trang trước</button><button id="page-next" type="button" disabled>Trang tiếp</button></div><div id="metric-chart" role="img" aria-label="Đồ thị giá trị đo; xem bảng dữ liệu bên dưới"></div><div class="table-scroll"><table id="metric-table" hidden><caption>Giá trị đo và khoảng trống theo trang, không nội suy</caption><thead><tr><th scope="col">Thời gian</th><th scope="col">Entity</th><th scope="col">Giá trị</th><th scope="col">Đơn vị</th><th scope="col">Chất lượng</th></tr></thead><tbody id="metric-body"></tbody></table></div></div><section class="explorer-detail-panel" aria-labelledby="explorer-detail-title"><h2 id="explorer-detail-title">Chi tiết bản ghi</h2><p id="explorer-detail-status" role="status" aria-live="polite">Chọn một bản ghi.</p><div id="explorer-detail"></div></section></div>
-    </section>
-    <section id="anomaly-workspace" class="workspace" aria-label="Danh sách phát hiện">
-      <div class="section-heading"><div><p class="eyebrow">01 / CHỌN NGUỒN</p><h2>Luồng phát hiện</h2></div><span class="scope">Hai luồng độc lập · không gộp score</span></div>
-      <div class="toolbar"><div class="tabs" role="group" aria-label="Chọn luồng"><button id="stream-log" type="button" aria-pressed="true">↳ Log events</button><button id="stream-metric" type="button" aria-pressed="false">⌁ Metric signals</button></div><button id="refresh" class="refresh" type="button">↻ Nạp lại</button></div>
-      <div class="columns"><section class="list-panel" aria-labelledby="list-title"><div class="panel-head"><div><p class="eyebrow">02 / DANH SÁCH</p><h2 id="list-title">Log · phát hiện</h2></div><span id="count" class="count" aria-label="Số mục đang hiển thị">—</span></div><p id="list-scope" class="notice">Chỉ hiển thị tối đa 20 mục đầu tiên của luồng đang chọn (không phải tổng số phát hiện). API giới hạn tối đa 100 mục/lần và không phân trang: các mục khác có thể không xuất hiện ở đây. Danh sách không đại diện giám sát đầy đủ; có thể tra cứu chi tiết qua ID đã biết trên API.</p><p id="status" class="status" role="status" aria-live="polite">Chưa nạp dữ liệu.</p><div id="results" class="results" aria-label="Kết quả phát hiện" tabindex="-1"></div></section>
-      <section class="detail-panel" aria-labelledby="detail-title"><div class="panel-head"><div><p class="eyebrow">03 / BẰNG CHỨNG</p><h2 id="detail-title">Chi tiết phát hiện</h2></div><span class="outline-badge">READ ONLY</span></div><div id="detail-status" role="status" aria-live="polite" class="status">Chọn một phát hiện để xem điều kiện và nguồn.</div><div id="detail" aria-label="Chi tiết và chứng cứ"></div></section></div>
-    </section>
-    <section id="point-rule-workspace" class="workspace point-rule" aria-labelledby="point-rule-title" hidden>
-      <div class="section-heading"><div><h2 id="point-rule-title">Rule-only · W08</h2><p>Recipe synthetic riêng; không phải Isolation Forest, sự cố, nhãn sự thật hoặc SLA.</p></div><span class="scope">n310-w08-point-rule-v1</span></div>
-      <p class="notice">Registered và controls là hai dataset độc lập. Controls chỉ kiểm tra nhánh xử lý; máy chủ có thể từ chối HTTP 403 nếu chưa bật QA demo. Không gộp với explorer hoặc tutorial.</p>
-      <form id="point-rule-form" class="filter-grid">
-        <label>Dataset <select id="point-rule-dataset"><option value="registered">Registered (53 đầu vào)</option><option value="controls">Controls (QA synthetic, yêu cầu bật riêng trên server)</option></select></label>
-        <label>Luồng <select id="point-rule-stream"><option value="log">Log</option><option value="metric">Metric</option></select></label>
-        <label>Source ID <input id="point-rule-source" type="text" autocomplete="off" placeholder="Để trống: mọi nguồn trong dataset"></label>
-        <label>Từ (ISO 8601 có offset) <input id="point-rule-start" type="text" placeholder="2026-12-20T00:00:00+07:00"></label>
-        <label>Đến (ISO 8601 có offset) <input id="point-rule-end" type="text" placeholder="2026-12-21T00:00:00+07:00"></label>
-        <button type="submit">Áp dụng bộ lọc</button><button id="point-rule-refresh" type="button">Nạp lại run</button>
-      </form>
-      <p id="point-rule-status" class="status" role="status" aria-live="polite">Chọn Rule-only W08 để nạp API.</p>
-      <p id="point-rule-identity" class="notice">Chưa xác minh run và coverage.</p>
-      <div class="explorer-layout"><div><div class="panel-head"><h2>Cờ rule-only</h2><span id="point-rule-count" class="count">—</span></div><p id="point-rule-page" class="notice">Chưa có trang.</p><div id="point-rule-results" class="results" tabindex="-1"></div><div class="page-controls"><button id="point-rule-back" type="button" disabled>Trang trước</button><button id="point-rule-next" type="button" disabled>Trang tiếp</button></div></div><section class="explorer-detail-panel" aria-labelledby="point-rule-detail-title"><h2 id="point-rule-detail-title">Chi tiết và chứng cứ</h2><p id="point-rule-detail-status" role="status" aria-live="polite">Chọn một cờ từ trang hiện tại.</p><div id="point-rule-detail"></div></section></div>
-    </section>
-    <footer>PoC nghiên cứu · chỉ đọc · không có nhãn đánh giá hoặc chức năng điều khiển mạng · không phải VNPT</footer>
-  </main>
+  <a class="skip" href="#main-content">Đến nội dung chính</a>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a class="brand" href="/">
+        <span class="brand-symbol" aria-hidden="true">N3</span>
+        <span>N3.10<small>PHÂN TÍCH LOG &amp; METRIC</small></span>
+      </a>
+      <p class="nav-caption">KHÔNG GIAN LÀM VIỆC</p>
+      <nav class="app-nav" aria-label="Điều hướng chính">
+        <a href="/" aria-current="page"><span class="nav-icon">01</span>Khám phá &amp; Phân tích</a>
+        <a href="/intake"><span class="nav-icon">02</span>Nguồn dữ liệu</a>
+        <a href="/schedule"><span class="nav-icon">03</span>Chạy thử</a>
+      </nav>
+      <div class="sidebar-note">
+        <span><span class="dot" aria-hidden="true"></span>Lab cục bộ · chỉ đọc mẫu</span>
+      </div>
+    </aside>
+
+    <div class="main-shell">
+      <header class="shell-topbar">
+        <div class="breadcrumb">N3.10 / <strong>Khám phá &amp; Phân tích</strong></div>
+        <div class="topbar-meta">
+          <span id="http-status-badge" class="badge muted" hidden>HTTP sẵn sàng</span>
+          <span id="storage-origin" class="badge" aria-live="polite">Đang kiểm tra kho…</span>
+        </div>
+      </header>
+
+      <main id="main-content" class="shell-main" tabindex="-1">
+        <div class="page-heading">
+          <h1>Khám phá &amp; Phân tích</h1>
+          <a class="btn" href="/intake">Quản lý nguồn ↗</a>
+        </div>
+
+        <section class="context-bar" aria-label="Bộ chọn nguồn đang xem">
+          <label for="context-source" class="context-select-label">
+            Nguồn đang xem
+            <select id="context-source">
+              <optgroup label="Nguồn mẫu &amp; đối chứng (W08)">
+                <option value="w08:registered">W08 · Registered — dữ liệu mẫu</option>
+                <option value="w08:controls">W08 · Controls — bộ đối chứng</option>
+              </optgroup>
+              <optgroup id="custom-sources-optgroup" label="Nguồn tùy chỉnh trong kho"></optgroup>
+            </select>
+          </label>
+          <div class="context-meta">
+            <span id="kind-badge" class="badge">SYNTHETIC</span>
+            <span id="data-origin" class="context-origin" hidden>SYNTHETIC</span>
+            <span id="source-scope" class="context-scope" role="status" aria-live="polite">Lab cục bộ · Cảnh báo là tín hiệu kiểm tra (≠ sự cố/RCA, không phải VNPT); phân tích khám phá không thay nghiệm thu mô hình đóng băng.</span>
+          </div>
+        </section>
+
+        <div class="mini-stats" aria-label="Tóm tắt nguồn hiện tại">
+          <div>
+            <span>Nguồn</span>
+            <strong id="summary-source">W08 · Registered (Log)</strong>
+          </div>
+          <div>
+            <span>Tổng số (API)</span>
+            <strong id="summary-count">Đang nạp…</strong>
+          </div>
+          <div>
+            <span>Phương pháp &amp; kho</span>
+            <strong id="summary-method">Rule-only W08</strong>
+          </div>
+        </div>
+
+        <div class="shell-panel workspace-panel">
+          <div class="tabbar" role="group" aria-label="Chế độ khám phá và phân tích">
+            <button id="tab-records" type="button" data-main-view="records" aria-pressed="true">Dữ liệu</button>
+            <button id="tab-detections" type="button" data-main-view="detections" aria-pressed="false">Phát hiện</button>
+            <button id="tab-analysis" type="button" data-main-view="analysis" aria-pressed="false" disabled title="Chỉ bật cho nguồn tùy chỉnh">Phân tích ML</button>
+
+            <details id="advanced-legacy-menu" class="legacy-menu">
+              <summary>Nâng cao</summary>
+              <div class="legacy-popover">
+                <p><strong>Chế độ tương thích</strong></p>
+                <p>Giữ nguyên danh sách 20 phát hiện đầu tiên không phân trang của API gốc.</p>
+                <button id="view-legacy" type="button" class="btn" aria-pressed="false">Danh sách cũ (20 mục)</button>
+              </div>
+            </details>
+
+            <!-- Hidden programmatic hooks preserved for W08 explorer / point-rule contracts -->
+            <span class="sr-hooks" hidden>
+              <button id="view-logs" type="button" aria-pressed="true">Nhật ký</button>
+              <button id="view-metrics" type="button" aria-pressed="false">Đo lường</button>
+              <button id="view-anomalies" type="button" aria-pressed="false">Phát hiện (phân trang)</button>
+              <button id="view-point-rule" type="button" aria-pressed="false">Rule-only W08 (synthetic)</button>
+            </span>
+          </div>
+
+          <!-- Unavailable / Invalid Source Error State -->
+          <section id="custom-unavailable-box" class="unavailable-pane" hidden aria-live="polite">
+            <div class="error-banner">
+              <strong id="unavailable-title">Nguồn dữ liệu không khả dụng</strong>
+              <p id="unavailable-message">Không tìm thấy nguồn đã yêu cầu hoặc kho lưu trữ đang tạm ngắt kết nối. Giao diện không tự động chuyển sang nguồn khác để tránh nhầm lẫn phạm vi dữ liệu.</p>
+              <div class="error-actions">
+                <a class="btn-primary" href="/intake">Mở Nguồn dữ liệu (/intake)</a>
+                <button id="unavailable-retry" type="button" class="btn">Thử nạp lại</button>
+                <button id="unavailable-go-w08" type="button" class="btn">Chuyển sang W08 · Registered</button>
+              </div>
+            </div>
+          </section>
+
+          <!-- W08 Controls in Records Tab Guidance -->
+          <section id="controls-records-box" class="unavailable-pane" hidden aria-live="polite">
+            <div class="empty-guidance">
+              <span class="empty-icon" aria-hidden="true">⚑</span>
+              <h3>W08 · Controls là bộ đối chứng dành riêng cho nhánh Phát hiện</h3>
+              <p>Bộ đối chứng (11 đầu vào synthetic kiểm thử nhánh rule-only) được giữ tách biệt hoàn toàn, không trộn vào danh sách bản ghi gốc W08 · Registered.</p>
+              <div class="error-actions">
+                <button id="controls-open-detections" type="button" class="btn-primary">Xem Phát hiện của W08 · Controls</button>
+                <button id="controls-switch-registered" type="button" class="btn">Xem Dữ liệu W08 · Registered</button>
+              </div>
+            </div>
+          </section>
+
+          <!-- 1. W08 Explorer Workspace (Records Log/Metric & Paginated Anomalies) -->
+          <section id="explorer" class="workspace-body" aria-label="Khám phá bản ghi W08">
+            <div id="w08-detect-switcher" class="submode-bar" hidden>
+              <span class="submode-label">Nguồn phát hiện W08 · Registered:</span>
+              <div class="segmented" role="group" aria-label="Chế độ phát hiện W08">
+                <button type="button" data-w08-detect="point-rule" aria-pressed="true">Rule-only W08 (point-rule-v1)</button>
+                <button type="button" data-w08-detect="anomalies" aria-pressed="false">Phát hiện phân trang (w08-local-v1)</button>
+              </div>
+            </div>
+
+            <form id="explorer-form" class="filter-bar-wrap">
+              <div class="filter-toolbar">
+                <div class="segmented" role="group" aria-label="Loại dữ liệu W08">
+                  <button id="w08-stream-log" type="button" data-w08-stream="log" aria-pressed="true">Nhật ký (Log)</button>
+                  <button id="w08-stream-metric" type="button" data-w08-stream="metric" aria-pressed="false">Đo lường (Metric)</button>
+                </div>
+
+                <label class="log-filter search-grow" for="keyword">
+                  Tìm từ khóa trong bản ghi
+                  <input id="keyword" name="keyword" type="search" placeholder="Từ khóa nguyên văn trong nội dung log…">
+                </label>
+
+                <label class="metric-filter search-grow" for="metric_name" hidden>
+                  Tên phép đo (Metric)
+                  <input id="metric_name" name="metric_name" type="text" placeholder="vd: requests_per_second">
+                </label>
+
+                <label class="anomaly-filter" for="explorer-stream" hidden>
+                  Luồng phát hiện
+                  <select id="explorer-stream" name="stream">
+                    <option value="log">Log</option>
+                    <option value="metric">Metric</option>
+                  </select>
+                </label>
+
+                <div class="toolbar-actions">
+                  <button id="w08-filter-toggle" type="button" class="btn" aria-expanded="false">Bộ lọc</button>
+                  <button type="submit" class="btn-primary">Áp dụng</button>
+                  <button id="w08-filter-reset" type="button" class="btn">Đặt lại</button>
+                  <button id="explorer-refresh" type="button" class="btn">Nạp lại</button>
+                </div>
+              </div>
+
+              <div id="w08-filters-drawer" class="filter-expanded" hidden>
+                <label class="log-filter" for="severity">
+                  Mức độ (Severity)
+                  <input id="severity" name="severity" type="text" placeholder="vd: INFO, WARN, ERROR">
+                </label>
+                <label class="metric-filter" for="entity" hidden>
+                  Đối tượng (Entity / Service)
+                  <input id="entity" name="entity" type="text" placeholder="vd: api-gateway">
+                </label>
+                <label for="source_id">
+                  Mã nguồn con (Source ID)
+                  <input id="source_id" name="source_id" type="text" autocomplete="off" placeholder="Để trống: toàn bộ trong W08">
+                </label>
+                <label for="start">
+                  Từ thời điểm (ISO 8601 có múi giờ)
+                  <input id="start" name="start" type="text" placeholder="2026-12-20T00:00:00+07:00">
+                </label>
+                <label for="end">
+                  Đến thời điểm (ISO 8601 có múi giờ)
+                  <input id="end" name="end" type="text" placeholder="2026-12-21T00:00:00+07:00">
+                </label>
+                <p class="filter-hint">Khoảng <code>[start, end)</code> theo ISO 8601 có múi giờ (Z hoặc ±HH:MM).</p>
+              </div>
+            </form>
+
+            <div id="w08-status-strip" class="status-strip">
+              <span class="sr-hooks" hidden><strong id="explorer-title">Nhật ký</strong><span id="explorer-mode"></span></span>
+              <p id="explorer-status" class="status-inline" role="status" aria-live="polite">Đang nạp…</p>
+            </div>
+
+            <div class="workbench">
+              <section class="result-column" aria-label="Danh sách kết quả W08">
+                <div class="pane-head">
+                  <span id="page-info" class="pane-meta">Chưa có trang.</span>
+                  <span id="explorer-count" class="badge muted">—</span>
+                </div>
+                <div id="explorer-results" class="results-list" tabindex="-1"></div>
+                <div class="pagination-bar page-controls">
+                  <button id="page-back" type="button" class="btn" disabled>← Trang trước</button>
+                  <button id="page-next" type="button" class="btn" disabled>Trang tiếp →</button>
+                </div>
+                <div id="metric-chart" class="metric-chart-box" role="img" aria-label="Đồ thị giá trị đo; xem bảng dữ liệu bên dưới" hidden></div>
+                <div class="table-scroll">
+                  <table id="metric-table" class="data-table" hidden>
+                    <caption>Giá trị đo gốc và khoảng trống (gap) theo trang — không nội suy hoặc đổi gap thành 0</caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">Thời gian</th>
+                        <th scope="col">Entity</th>
+                        <th scope="col">Giá trị</th>
+                        <th scope="col">Đơn vị</th>
+                        <th scope="col">Chất lượng</th>
+                      </tr>
+                    </thead>
+                    <tbody id="metric-body"></tbody>
+                  </table>
+                </div>
+              </section>
+
+              <aside class="detail-column" aria-labelledby="explorer-detail-title">
+                <div class="pane-head">
+                  <h2 id="explorer-detail-title">Chi tiết &amp; Bằng chứng</h2>
+                  <span class="badge muted">Chỉ đọc</span>
+                </div>
+                <p id="explorer-detail-status" class="status-inline" role="status" aria-live="polite">Chọn một bản ghi ở danh sách bên trái.</p>
+                <div id="explorer-detail" class="detail-body"></div>
+              </aside>
+            </div>
+          </section>
+
+          <!-- 2. W08 Point-Rule Detections Workspace (Registered & Controls) -->
+          <section id="point-rule-workspace" class="workspace-body point-rule" aria-labelledby="point-rule-title" hidden>
+            <div class="submode-bar">
+              <div>
+                <strong id="point-rule-title">Phát hiện Rule-only · W08</strong>
+                <span class="badge muted">n310-w08-point-rule-v1</span>
+              </div>
+              <div id="pr-detect-switcher" class="segmented" role="group" aria-label="Chuyển nguồn phát hiện W08">
+                <button type="button" data-w08-detect="point-rule" aria-pressed="true">Rule-only W08 (point-rule-v1)</button>
+                <button type="button" data-w08-detect="anomalies" aria-pressed="false">Phát hiện phân trang (w08-local-v1)</button>
+              </div>
+            </div>
+
+            <form id="point-rule-form" class="filter-bar-wrap">
+              <div class="filter-toolbar">
+                <div class="segmented" role="group" aria-label="Luồng phát hiện Rule-only">
+                  <button id="pr-stream-log" type="button" data-pr-stream="log" aria-pressed="true">Nhật ký (Log)</button>
+                  <button id="pr-stream-metric" type="button" data-pr-stream="metric" aria-pressed="false">Đo lường (Metric)</button>
+                </div>
+
+                <label for="point-rule-dataset" hidden>
+                  Dataset
+                  <select id="point-rule-dataset">
+                    <option value="registered">Registered (53 đầu vào)</option>
+                    <option value="controls">Controls (QA synthetic, yêu cầu bật riêng trên server)</option>
+                  </select>
+                </label>
+
+                <label for="point-rule-stream" hidden>
+                  Luồng
+                  <select id="point-rule-stream">
+                    <option value="log">Log</option>
+                    <option value="metric">Metric</option>
+                  </select>
+                </label>
+
+                <label class="search-grow" for="point-rule-source">
+                  Mã nguồn con (Source ID)
+                  <input id="point-rule-source" type="text" autocomplete="off" placeholder="Để trống: mọi nguồn trong dataset đang chọn">
+                </label>
+
+                <div class="toolbar-actions">
+                  <button id="pr-filter-toggle" type="button" class="btn" aria-expanded="false">Bộ lọc thời gian</button>
+                  <button type="submit" class="btn-primary">Áp dụng</button>
+                  <button id="pr-filter-reset" type="button" class="btn">Đặt lại</button>
+                  <button id="point-rule-refresh" type="button" class="btn">Nạp lại run</button>
+                </div>
+              </div>
+
+              <div id="pr-filters-drawer" class="filter-expanded" hidden>
+                <label for="point-rule-start">
+                  Từ thời điểm (ISO 8601 có múi giờ)
+                  <input id="point-rule-start" type="text" placeholder="2026-12-20T00:00:00+07:00">
+                </label>
+                <label for="point-rule-end">
+                  Đến thời điểm (ISO 8601 có múi giờ)
+                  <input id="point-rule-end" type="text" placeholder="2026-12-21T00:00:00+07:00">
+                </label>
+                <p class="filter-hint">Registered và Controls độc lập; không có cờ không đồng nghĩa bình thường.</p>
+              </div>
+            </form>
+
+            <div id="pr-status-strip" class="status-strip">
+              <p id="point-rule-status" class="status-inline" role="status" aria-live="polite">Chọn Phát hiện để nạp cờ rule-only.</p>
+              <details class="inline-tech">
+                <summary>Thông tin kỹ thuật run</summary>
+                <p id="point-rule-identity">Chưa xác minh run và coverage.</p>
+              </details>
+            </div>
+
+            <div class="workbench">
+              <section class="result-column" aria-label="Danh sách cờ rule-only">
+                <div class="pane-head">
+                  <span id="point-rule-page" class="pane-meta">Chưa có trang.</span>
+                  <span id="point-rule-count" class="badge muted">—</span>
+                </div>
+                <div id="point-rule-results" class="results-list" tabindex="-1"></div>
+                <div class="pagination-bar page-controls">
+                  <button id="point-rule-back" type="button" class="btn" disabled>← Trang trước</button>
+                  <button id="point-rule-next" type="button" class="btn" disabled>Trang tiếp →</button>
+                </div>
+              </section>
+
+              <aside class="detail-column" aria-labelledby="point-rule-detail-title">
+                <div class="pane-head">
+                  <h2 id="point-rule-detail-title">Chi tiết &amp; Bằng chứng</h2>
+                  <span class="badge muted">Chỉ đọc</span>
+                </div>
+                <p id="point-rule-detail-status" class="status-inline" role="status" aria-live="polite">Chọn một cờ từ trang hiện tại.</p>
+                <div id="point-rule-detail" class="detail-body"></div>
+              </aside>
+            </div>
+          </section>
+
+          <!-- 3. Custom Source Explorer Workspace (Records & Rule Preview Detections) -->
+          <section id="custom-explorer-workspace" class="workspace-body" aria-label="Khám phá dữ liệu tùy chỉnh" hidden>
+            <div id="custom-detections-banner" class="submode-bar" hidden>
+              <div>
+                <strong>Các bản ghi vượt ngưỡng Rule xem trước trên nguồn tùy chỉnh</strong>
+                <span class="muted-inline"> · Log: ERROR/CRITICAL/FATAL · Metric: giá trị ≥ ngưỡng</span>
+              </div>
+              <button id="custom-goto-ml" type="button" class="btn-primary">Mở Phân tích ML (IF + Median/MAD) →</button>
+            </div>
+
+            <form id="custom-filter-form" class="filter-bar-wrap">
+              <div class="filter-toolbar">
+                <div class="segmented" role="group" aria-label="Loại dữ liệu tùy chỉnh">
+                  <button id="custom-tab-log" type="button" aria-pressed="true">Nhật ký (Log)</button>
+                  <button id="custom-tab-metric" type="button" aria-pressed="false">Đo lường (Metric)</button>
+                </div>
+
+                <label class="custom-log-only search-grow" for="cf-keyword">
+                  Tìm từ khóa trong nguồn
+                  <input id="cf-keyword" type="search" placeholder="Từ khóa nguyên văn trong bản ghi…">
+                </label>
+
+                <label class="custom-metric-only search-grow" for="cf-metric-name" hidden>
+                  Tên phép đo (Metric)
+                  <input id="cf-metric-name" type="text" placeholder="vd: cpu_usage, request_rate">
+                </label>
+
+                <div class="toolbar-actions">
+                  <button id="custom-filter-toggle" type="button" class="btn" aria-expanded="false">Bộ lọc</button>
+                  <button type="submit" class="btn-primary">Áp dụng</button>
+                  <button id="custom-explorer-reset" type="button" class="btn">Đặt lại</button>
+                  <button id="custom-explorer-refresh" type="button" class="btn">Nạp lại</button>
+                </div>
+              </div>
+
+              <div id="custom-filters-drawer" class="filter-expanded" hidden>
+                <label class="custom-log-only" for="cf-severity">
+                  Mức độ (Severity)
+                  <input id="cf-severity" type="text" placeholder="vd: INFO, WARN, ERROR">
+                </label>
+                <label class="custom-metric-only" for="cf-entity" hidden>
+                  Đối tượng (Service / Host)
+                  <input id="cf-entity" type="text" placeholder="vd: web-01, api-gateway">
+                </label>
+                <label class="custom-metric-only" for="cf-threshold" hidden>
+                  Ngưỡng Rule Metric (≥)
+                  <input id="cf-threshold" type="number" step="any" value="100">
+                </label>
+                <label for="cf-start">
+                  Từ thời điểm (ISO 8601 có múi giờ)
+                  <input id="cf-start" type="text" placeholder="2026-12-29T00:00:00+07:00">
+                </label>
+                <label for="cf-end">
+                  Đến thời điểm (ISO 8601 có múi giờ)
+                  <input id="cf-end" type="text" placeholder="2026-12-30T00:00:00+07:00">
+                </label>
+                <label class="check-inline" for="cf-rule-only">
+                  <input id="cf-rule-only" type="checkbox">
+                  <span>Chỉ hiện bản ghi vượt ngưỡng Rule xem trước</span>
+                </label>
+                <p class="filter-hint">Khoảng <code>[start, end)</code> theo ISO 8601 có múi giờ.</p>
+              </div>
+            </form>
+
+            <div id="custom-status-strip" class="status-strip">
+              <p id="custom-explorer-status" class="status-inline" role="status" aria-live="polite">Chọn nguồn tùy chỉnh.</p>
+            </div>
+
+            <div class="workbench">
+              <section class="result-column" aria-label="Danh sách bản ghi tùy chỉnh">
+                <div class="pane-head">
+                  <span id="custom-page-info" class="pane-meta">Chưa có trang.</span>
+                  <span id="custom-explorer-count" class="badge muted">—</span>
+                </div>
+                <div id="custom-explorer-results" class="results-list" tabindex="-1"></div>
+                <div class="pagination-bar page-controls">
+                  <button id="custom-page-back" type="button" class="btn" disabled>← Trang trước</button>
+                  <button id="custom-page-next" type="button" class="btn" disabled>Trang tiếp →</button>
+                </div>
+                <div id="custom-metric-chart" class="metric-chart-box" role="img" aria-label="Đồ thị giá trị đo tùy chỉnh" hidden></div>
+                <div class="table-scroll">
+                  <table id="custom-metric-table" class="data-table" hidden>
+                    <caption>Giá trị đo gốc và khoảng trống (gap) trên nguồn tùy chỉnh — không đổi gap thành 0</caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">Thời gian</th>
+                        <th scope="col">Entity</th>
+                        <th scope="col">Metric</th>
+                        <th scope="col">Giá trị</th>
+                        <th scope="col">Đơn vị</th>
+                        <th scope="col">Chất lượng</th>
+                      </tr>
+                    </thead>
+                    <tbody id="custom-metric-body"></tbody>
+                  </table>
+                </div>
+              </section>
+
+              <aside class="detail-column" aria-labelledby="custom-detail-title">
+                <div class="pane-head">
+                  <h2 id="custom-detail-title">Chi tiết &amp; Bằng chứng</h2>
+                  <span class="badge muted">Đã khử nhạy cảm</span>
+                </div>
+                <p id="custom-detail-status" class="status-inline" role="status" aria-live="polite">Chọn một bản ghi để xem chi tiết.</p>
+                <div id="custom-explorer-detail" class="detail-body"></div>
+              </aside>
+            </div>
+          </section>
+
+          <!-- 4. Custom Source ML Exploratory Analysis Workspace -->
+          <section id="custom-ml-workspace" class="workspace-body" aria-labelledby="ml-title" hidden>
+            <div class="analysis-header">
+              <h2 id="ml-title">Phân tích ML khám phá (IF · Median/MAD · Rule tách riêng)</h2>
+              <span class="badge muted">n310-custom-exploratory-iforest-v1</span>
+            </div>
+
+            <form id="ml-form" class="analysis-form">
+              <div class="analysis-main-row">
+                <label for="ml-source-readonly">
+                  Nguồn &amp; luồng
+                  <input id="ml-source-readonly" type="text" readonly>
+                </label>
+                <label for="ml-filter-mode">
+                  Hiển thị
+                  <select id="ml-filter-mode">
+                    <option value="hybrid">Hybrid OR (IF &gt; ngưỡng HOẶC Rule)</option>
+                    <option value="iforest">Chỉ Isolation Forest (&gt; ngưỡng)</option>
+                    <option value="rule">Chỉ Rule cứng</option>
+                    <option value="all">Tất cả bản ghi (theo điểm IF giảm dần)</option>
+                  </select>
+                </label>
+                <button id="ml-submit" type="submit" class="btn-primary">Chạy phân tích</button>
+              </div>
+
+              <details class="analysis-advanced">
+                <summary>Thiết lập nâng cao (phân vị IF/MAD &amp; ngưỡng Rule Metric)</summary>
+                <div class="analysis-adv-grid">
+                  <label for="ml-quantile">
+                    Phân vị ngưỡng IF / Median-MAD (0.50–0.999)
+                    <input id="ml-quantile" type="number" min="0.50" max="0.999" step="0.005" value="0.95" required>
+                  </label>
+                  <label for="ml-threshold">
+                    Ngưỡng Rule Metric (≥)
+                    <input id="ml-threshold" type="number" step="any" value="100" required>
+                  </label>
+                </div>
+                <p class="filter-hint">Tối đa 5.000 dòng/nguồn; giá trị thiếu (gap) giữ không chấm điểm, không gán 0.</p>
+              </details>
+            </form>
+
+            <div id="ml-status-strip" class="status-strip">
+              <p id="ml-status" class="status-inline" role="status" aria-live="polite">Nhấn “Chạy phân tích” để tính điểm.</p>
+            </div>
+
+            <div id="ml-summary" class="ml-summary-box" hidden></div>
+
+            <div class="workbench">
+              <section class="result-column" aria-label="Kết quả phân tích ML">
+                <div class="pane-head">
+                  <span id="ml-page-info" class="pane-meta">Xếp theo điểm Isolation Forest giảm dần</span>
+                  <span id="ml-count" class="badge muted">—</span>
+                </div>
+                <div id="ml-results" class="results-list" tabindex="-1"></div>
+                <div class="pagination-bar page-controls">
+                  <button id="ml-page-back" type="button" class="btn" disabled>← Trang trước</button>
+                  <button id="ml-page-next" type="button" class="btn" disabled>Trang tiếp →</button>
+                </div>
+              </section>
+
+              <aside class="detail-column" aria-labelledby="ml-detail-title">
+                <div class="pane-head">
+                  <h2 id="ml-detail-title">Chi tiết điểm thành phần</h2>
+                  <span class="badge muted">IF · MAD · Rule</span>
+                </div>
+                <p id="ml-detail-status" class="status-inline" role="status" aria-live="polite">Chọn một bản ghi để xem điểm từng thành phần.</p>
+                <div id="ml-detail" class="detail-body"></div>
+              </aside>
+            </div>
+          </section>
+
+          <!-- 5. Legacy First-20 Workspace (Accessible via Nâng cao -> Danh sách cũ) -->
+          <section id="anomaly-workspace" class="workspace-body" aria-label="Danh sách phát hiện cũ 20 mục" hidden>
+            <div class="submode-bar">
+              <div>
+                <strong>Danh sách cũ (tối đa 20 mục đầu tiên)</strong>
+                <span class="muted-inline"> · Chế độ tương thích không phân trang</span>
+              </div>
+              <div class="toolbar-actions">
+                <div class="segmented" role="group" aria-label="Chọn luồng danh sách cũ">
+                  <button id="stream-log" type="button" aria-pressed="true">Nhật ký (Log)</button>
+                  <button id="stream-metric" type="button" aria-pressed="false">Đo lường (Metric)</button>
+                </div>
+                <button id="refresh" type="button" class="btn">↻ Nạp lại</button>
+                <button id="exit-legacy" type="button" class="btn">Quay về Dữ liệu</button>
+              </div>
+            </div>
+
+            <p id="list-scope" class="legacy-notice">Chỉ hiển thị tối đa 20 mục đầu tiên của luồng đang chọn (không phải tổng số phát hiện). API giới hạn tối đa 100 mục/lần và không phân trang: các mục khác có thể không xuất hiện ở đây. Danh sách không đại diện giám sát đầy đủ; có thể tra cứu chi tiết qua ID đã biết trên API.</p>
+
+            <div class="status-strip">
+              <strong id="list-title">Log · phát hiện</strong>
+              <p id="status" class="status-inline" role="status" aria-live="polite">Chưa nạp dữ liệu.</p>
+            </div>
+
+            <div class="workbench">
+              <section class="result-column" aria-labelledby="list-title">
+                <div class="pane-head">
+                  <span class="pane-meta">Tối đa 20 mục đầu tiên từ <code>/anomalies</code></span>
+                  <span id="count" class="badge muted" aria-label="Số mục đang hiển thị">—</span>
+                </div>
+                <div id="results" class="results-list" aria-label="Kết quả phát hiện" tabindex="-1"></div>
+              </section>
+
+              <aside class="detail-column" aria-labelledby="detail-title">
+                <div class="pane-head">
+                  <h2 id="detail-title">Chi tiết phát hiện</h2>
+                  <span class="badge muted">READ ONLY</span>
+                </div>
+                <div id="detail-status" role="status" aria-live="polite" class="status-inline">Chọn một phát hiện để xem điều kiện và nguồn.</div>
+                <div id="detail" class="detail-body" aria-label="Chi tiết và chứng cứ"></div>
+              </aside>
+            </div>
+          </section>
+        </div>
+      </main>
+
+      <footer class="app-footer">
+        <span>N3.10 · Prototype nghiên cứu cục bộ</span>
+        <span>Chỉ đọc dữ liệu mẫu · Không nhãn final holdout</span>
+      </footer>
+    </div>
+  </div>
 </body>
 </html>

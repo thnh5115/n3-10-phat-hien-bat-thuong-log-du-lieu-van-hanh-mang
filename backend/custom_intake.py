@@ -21,6 +21,7 @@ from poc.storage.custom_intake import (
     CONTRACT_VERSION,
     INDEX_FOR_STREAM,
     RECORD_ID_RE,
+    LOG_RULE_VERSION,
     evaluate_preview_rule,
 )
 from poc.storage.opensearch import StorageError
@@ -34,7 +35,8 @@ ALLOWED_REASONS = frozenset({
     'invalid-value', 'nonfinite-value', 'invalid-row',
 })
 PREVIEW_NOTICE = (
-    'Dữ liệu tùy chỉnh do người dùng tải lên; quy tắc ngưỡng xem trước (custom_preview_rule_only) '
+    'Log tải lên áp luật B W08 (severity ERROR/CRITICAL, phân biệt hoa thường); '
+    'metric dùng quy tắc ngưỡng xem trước tùy chỉnh. Kết quả rule '
     'không phải Isolation Forest, mô hình đóng băng, sự cố hay nhãn sự thật.'
 )
 
@@ -197,6 +199,31 @@ def _project_record(doc: dict, *, metric_threshold: float = 100.0) -> dict:
     return item
 
 
+def _upload_rule_summary(stream: str, records: list[dict]) -> dict:
+    """Summarize only this ACKed batch, never previous uploads of the source."""
+    scored = flagged = 0
+    alerts = []
+    for record in records:
+        rule = evaluate_preview_rule(record)
+        scored += int(rule['scoreable'])
+        if rule['flagged'] is True:
+            flagged += 1
+            if len(alerts) < 50:
+                alerts.append(_project_record(record))
+    return {
+        'scope': 'upload',
+        'method': 'rule_only' if stream == 'log' else 'custom_preview_rule_only',
+        'rule_version': LOG_RULE_VERSION if stream == 'log' else None,
+        'input': len(records),
+        'scored': scored,
+        'not_scoreable': len(records) - scored,
+        'flagged': flagged,
+        'unflagged': scored - flagged,
+        'alerts': alerts,
+        'alerts_truncated': flagged > len(alerts),
+    }
+
+
 def router_for(store) -> APIRouter:
     router = APIRouter(prefix='/api/custom-intake/v1')
 
@@ -248,7 +275,14 @@ def router_for(store) -> APIRouter:
         except ValueError as exc:
             raise HTTPException(422, detail=str(exc)) from None
 
+        if type(stored.get('acked')) is not int or stored['acked'] != len(normalized['records']):
+            raise HTTPException(503, detail='Custom intake storage acknowledgement incomplete')
+
         counts = {**normalized['counts'], 'acked': stored['acked']}
+        v2 = None
+        if payload.stream == 'log':
+            from .log_rules_v2 import analyze, summary
+            v2 = summary(analyze(normalized['records']))
         return {
             'contract_version': CONTRACT_VERSION,
             'canonical_complete': False,
@@ -260,10 +294,32 @@ def router_for(store) -> APIRouter:
             'filename': payload.filename,
             'file_sha256': normalized['file_sha256'],
             'counts': counts,
+            'rule_summary': _upload_rule_summary(payload.stream, normalized['records']),
+            'rule_v2_summary': v2,
             'quarantine_preview': normalized['quarantine'][:50],
             'quarantine_truncated': len(normalized['quarantine']) > 50,
             'notice': PREVIEW_NOTICE,
         }
+
+    @router.get('/rules-v2')
+    def log_rules_v2(source_id: str = Query(..., min_length=1, max_length=128),
+                     limit: int = Query(50, ge=1, le=100), offset: int = Query(0, ge=0, le=5000)):
+        if not IDENT.fullmatch(source_id):
+            raise HTTPException(422, detail='Invalid source_id identifier')
+        try:
+            batch = store.query('log', source_id=source_id, limit=5000)
+        except StorageError:
+            raise HTTPException(503, detail='Custom intake storage unavailable') from None
+        if batch['total'] > 5000 or len(batch['items']) != batch['total']:
+            raise HTTPException(422, detail='V2 requires complete source scope of at most 5000 records')
+        from .log_rules_v2 import analyze, summary
+        try:
+            analysis = analyze(batch['items'], scope='source')
+        except ValueError:
+            raise HTTPException(503, detail='V2 source identity unavailable') from None
+        return {'source_id': source_id, 'storage_backend': store.storage_backend,
+                'rule_v2_summary': summary(analysis), 'items': analysis['items'][offset:offset + limit],
+                'total': len(analysis['items']), 'has_more': offset + limit < len(analysis['items'])}
 
     @router.get('/records')
     def list_records(

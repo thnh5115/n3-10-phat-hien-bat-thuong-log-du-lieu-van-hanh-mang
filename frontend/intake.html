@@ -4,254 +4,261 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
-  <title>N3.10 · Tải lên & Khám phá Log/Metric tùy chỉnh</title>
+  <title>N3.10 — Nguồn dữ liệu</title>
+  <link rel="stylesheet" href="/static/shell.css">
   <link rel="stylesheet" href="/static/intake.css">
+  <script src="/static/shell.js" defer></script>
   <script src="/static/intake.js" defer></script>
 </head>
 <body>
-  <a class="skip" href="#explorer-results">Bỏ qua điều hướng</a>
-  <header class="topbar">
-    <div class="brand">
-      <span class="brand-mark" aria-hidden="true">N3</span>
-      <span>N3.10 <small>/ CUSTOM INTAKE</small></span>
-    </div>
-    <nav class="top-nav" aria-label="Điều hướng trang">
-      <a href="/">Dashboard chính</a>
-      <a href="/schedule">Replay Console</a>
-      <span id="http-status-badge" class="environment" aria-live="polite">HTTP: sẵn sàng</span>
-      <span id="storage-badge" class="environment" aria-live="polite">Đang kiểm tra kho…</span>
-    </nav>
-  </header>
-
-  <main class="container">
-    <section class="intro">
-      <div>
-        <p class="eyebrow">CUSTOM FILE INTAKE / OPENSEARCH &amp; ML EXPLORATION</p>
-        <h1>Tải tệp Log &amp; Metric mới<span class="accent">.</span></h1>
-        <p class="lead">Tải trực tiếp tệp <code>.jsonl</code> hoặc <code>.csv</code> từ máy tính (hoặc nạp qua CLI <code>poc.tools.ingest_custom</code>) vào chỉ mục tách biệt <code>n310-custom-*</code> để chuẩn hóa, khử nhạy cảm, xuất JSONL chuẩn hóa và chạy phát hiện bất thường bằng cả <strong>Rule</strong> lẫn <strong>Isolation Forest + Median/MAD</strong>.</p>
+  <a class="skip" href="#main-content">Đến nội dung chính</a>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a class="brand" href="/">
+        <span class="brand-symbol" aria-hidden="true">N3</span>
+        <span>N3.10<small>PHÂN TÍCH LOG &amp; METRIC</small></span>
+      </a>
+      <p class="nav-caption">KHÔNG GIAN LÀM VIỆC</p>
+      <nav class="app-nav" aria-label="Điều hướng chính">
+        <a href="/"><span class="nav-icon">01</span>Khám phá &amp; Phân tích</a>
+        <a href="/intake" aria-current="page"><span class="nav-icon">02</span>Nguồn dữ liệu</a>
+        <a href="/schedule"><span class="nav-icon">03</span>Chạy thử</a>
+      </nav>
+      <div class="sidebar-note">
+        <span><span class="dot" aria-hidden="true"></span>Lab cục bộ · chỉ đọc mẫu</span>
       </div>
-      <aside class="disclaimer" aria-label="Phạm vi an toàn">
-        <strong>Tách biệt hoàn toàn với W08 chuẩn</strong>
-        <p id="capability-status" role="status" aria-live="polite">Đang xác minh kết nối kho dữ liệu…</p>
-        <p>Dữ liệu tự tải lên lưu riêng, không ghi đè snapshot <code>w08-synthetic-v1</code>. Phân tích ML khám phá cục bộ không thay thế mô hình đóng băng hay kết luận sự cố.</p>
-      </aside>
-    </section>
+    </aside>
 
-    <div class="intake-grid">
-      <section class="panel" aria-labelledby="upload-title">
-        <div class="section-heading">
-          <div>
-            <p class="eyebrow">01 / NẠP DỮ LIỆU</p>
-            <h2 id="upload-title">Tải tệp Log / Metric lên kho</h2>
-          </div>
-          <span id="upload-limits" class="scope">Tối đa 2 MB · 5.000 dòng</span>
+    <div class="main-shell">
+      <header class="shell-topbar">
+        <div class="breadcrumb">N3.10 / <strong>Nguồn dữ liệu</strong></div>
+        <div class="topbar-meta">
+          <span id="http-status-badge" class="badge muted" hidden>HTTP: sẵn sàng</span>
+          <span id="storage-badge" class="badge" aria-live="polite">Đang kiểm tra kho…</span>
+        </div>
+      </header>
+
+      <main id="main-content" class="shell-main" tabindex="-1">
+        <div class="page-heading">
+          <h1>Nguồn dữ liệu</h1>
+          <button id="open-upload" type="button" class="btn-primary">+ Tải tệp mới</button>
         </div>
 
-        <form id="upload-form" class="form-body">
-          <div class="field-row">
-            <label for="upload-stream">Luồng dữ liệu
-              <select id="upload-stream" name="stream">
-                <option value="log">Log (Nhật ký)</option>
-                <option value="metric">Metric (Đo lường)</option>
-              </select>
-            </label>
-            <label for="upload-format">Định dạng tệp
-              <select id="upload-format" name="format">
-                <option value="jsonl">JSONL (.jsonl)</option>
-                <option value="csv">CSV (.csv)</option>
-              </select>
-            </label>
-            <label for="upload-source-id">Source ID
-              <input id="upload-source-id" name="source_id" type="text" required value="custom-demo-log" autocomplete="off" placeholder="vd: my-service-log">
-            </label>
-            <label for="upload-source-kind">Phân loại nguồn
-              <select id="upload-source-kind" name="source_kind">
-                <option value="SYNTHETIC">SYNTHETIC (Dữ liệu tự tạo / thử nghiệm)</option>
-                <option value="PUBLIC_SYNTHETIC">PUBLIC_SYNTHETIC (Công khai tổng hợp)</option>
-                <option value="PUBLIC_REAL">PUBLIC_REAL (Công khai thực)</option>
-                <option value="VNPT_AUTHORIZED">VNPT_AUTHORIZED (Cần xác nhận cấp quyền)</option>
-              </select>
-            </label>
+        <nav class="journey" aria-label="Luồng sử dụng">
+          <strong>1. Chọn / tải nguồn</strong>
+          <span aria-hidden="true">→</span>
+          <a href="/">2. Khám phá</a>
+          <span aria-hidden="true">→</span>
+          <span>3. Phân tích</span>
+          <span aria-hidden="true">→</span>
+          <span>4. Xem bằng chứng</span>
+        </nav>
+
+        <!-- Post-upload persistent reception summary banner -->
+        <section id="recent-upload-panel" class="recent-upload-card" hidden aria-live="polite">
+          <div class="recent-upload-head">
+            <div>
+              <p class="eyebrow">KẾT QUẢ TIẾP NHẬN VỪA NẠP</p>
+              <h2 id="recent-upload-title">Đã nạp nguồn dữ liệu mới</h2>
+            </div>
+            <button id="dismiss-recent-upload" type="button" class="btn">Ẩn thông báo</button>
+          </div>
+          <div id="recent-upload-body"></div>
+          <div id="recent-upload-actions" class="source-actions"></div>
+        </section>
+
+        <!-- Section 1: Custom Sources in Repository -->
+        <section class="shell-panel sources-panel" aria-labelledby="custom-sources-heading">
+          <div class="section-header">
+            <div>
+              <h2 id="custom-sources-heading">Nguồn tùy chỉnh trong kho</h2>
+              <p id="capability-status" class="section-sub" role="status" aria-live="polite">Đang xác minh kết nối kho lưu trữ…</p>
+            </div>
+            <div class="header-actions">
+              <button id="open-upload-secondary" type="button" class="btn">+ Tải tệp mới</button>
+              <button id="refresh-sources" type="button" class="btn">↻ Nạp lại</button>
+            </div>
           </div>
 
-          <label id="vnpt-confirm-wrap" class="checkbox-row" hidden>
-            <input id="upload-authorized" type="checkbox">
-            <span>Tôi xác nhận tệp cục bộ <code>VNPT_AUTHORIZED</code> đã được cấp quyền sử dụng trong môi trường lab này.</span>
+          <p id="sources-status" class="status-bar" role="status" aria-live="polite">Đang nạp danh sách nguồn tùy chỉnh…</p>
+          <div id="sources-list" class="source-grid" aria-label="Danh sách nguồn tùy chỉnh"></div>
+        </section>
+
+        <!-- Section 2: Built-in Read-Only Reference & Control Sources (No Delete Rights) -->
+        <section class="shell-panel sources-panel" aria-labelledby="builtin-sources-heading">
+          <div class="section-header">
+            <div>
+              <h2 id="builtin-sources-heading">Nguồn mẫu &amp; Bộ đối chứng (chỉ đọc)</h2>
+              <p class="section-sub">Nguồn cố định của hệ thống; không có thao tác sửa hoặc xóa.</p>
+            </div>
+            <span class="badge muted">Tách biệt kho tùy chỉnh</span>
+          </div>
+
+          <div class="source-grid builtin-grid">
+            <article class="source-card builtin-card">
+              <div class="source-card-head">
+                <span class="source-mark" aria-hidden="true">W</span>
+                <div class="card-badges">
+                  <span class="badge">SYNTHETIC</span>
+                  <span class="badge muted">Chỉ đọc</span>
+                </div>
+              </div>
+              <h3>W08 · Registered</h3>
+              <p class="source-desc">Dữ liệu mẫu chuẩn (nhật ký &amp; phép đo) để khám phá và chạy thử replay.</p>
+              <div class="source-actions">
+                <a class="btn-primary" href="/?scope=w08&amp;dataset=registered&amp;stream=log&amp;view=records">Khám phá nguồn</a>
+                <a class="btn" href="/?scope=w08&amp;dataset=registered&amp;stream=metric&amp;view=records">Xem đo lường</a>
+                <a class="btn" href="/schedule?tab=replay">Chạy thử →</a>
+              </div>
+              <details class="source-more">
+                <summary>Thông tin kỹ thuật</summary>
+                <p id="w08-reg-tech">Đang kiểm tra…</p>
+              </details>
+            </article>
+
+            <article class="source-card builtin-card">
+              <div class="source-card-head">
+                <span class="source-mark" aria-hidden="true">C</span>
+                <div class="card-badges">
+                  <span class="badge amber">BỘ ĐỐI CHỨNG</span>
+                  <span class="badge muted">Chỉ đọc</span>
+                </div>
+              </div>
+              <h3>W08 · Controls</h3>
+              <p class="source-desc">Bộ đối chứng riêng cho nhánh phát hiện Rule-only và gom nhóm.</p>
+              <div class="source-actions">
+                <a class="btn-primary" href="/?scope=w08&amp;dataset=controls&amp;stream=log&amp;view=detections">Xem phát hiện</a>
+                <a class="btn" href="/schedule?tab=groups&amp;dataset=controls">Xem nhóm →</a>
+              </div>
+              <details class="source-more">
+                <summary>Thông tin kỹ thuật</summary>
+                <p id="w08-ctrl-tech">Đang kiểm tra…</p>
+              </details>
+            </article>
+          </div>
+        </section>
+      </main>
+
+      <footer class="app-footer">
+        <span>N3.10 · Prototype nghiên cứu cục bộ</span>
+        <span>Kho <code>n310-custom-*</code> tự động khử nhạy cảm · Không nhãn final holdout</span>
+      </footer>
+    </div>
+  </div>
+
+  <!-- Upload Modal Dialog -->
+  <dialog id="upload-dialog" class="shell-dialog" aria-labelledby="upload-title">
+    <div class="dialog-inner">
+      <div class="dialog-heading">
+        <div>
+          <p class="eyebrow">THÊM NGUỒN DỮ LIỆU TÙY CHỈNH</p>
+          <h2 id="upload-title">Tải tệp Log / Metric mới</h2>
+        </div>
+        <button id="close-upload" type="button" class="btn" aria-label="Đóng hộp thoại tải tệp">×</button>
+      </div>
+
+      <p class="dialog-lead">Tệp <code>.jsonl</code> hoặc <code>.csv</code>, tự động chuẩn hóa và khử nhạy cảm. <span id="upload-limits" class="badge muted">Tối đa 2 MB · 5.000 dòng</span></p>
+
+      <form id="upload-form" class="upload-form">
+        <label for="upload-file" class="drop-zone">
+          <strong>Chọn tệp JSONL hoặc CSV từ máy tính</strong>
+          <small>Nhấp để chọn tệp <code>.jsonl</code> hoặc <code>.csv</code> (tự động điền định dạng, tên tệp và nội dung bên dưới)</small>
+          <input id="upload-file" type="file" accept=".jsonl,.csv,text/csv,application/json,text/plain">
+        </label>
+
+        <div class="upload-grid">
+          <label for="upload-stream">
+            Loại dữ liệu (Luồng)
+            <select id="upload-stream" name="stream">
+              <option value="log">Nhật ký (Log)</option>
+              <option value="metric">Đo lường (Metric)</option>
+            </select>
           </label>
 
-          <div class="field-row">
-            <label for="upload-file" class="file-label">Chọn tệp từ máy (.jsonl hoặc .csv)
-              <input id="upload-file" type="file" accept=".jsonl,.csv,text/csv,application/json,text/plain">
-            </label>
-            <label for="upload-filename">Tên tệp ghi nhận
-              <input id="upload-filename" type="text" required value="sample-log.jsonl" autocomplete="off">
-            </label>
-          </div>
-
-          <label for="upload-content">Nội dung tệp (tự điền khi chọn tệp, hoặc dán trực tiếp để kiểm tra nhanh)
-            <textarea id="upload-content" rows="7" placeholder='{"timestamp":"2026-12-29T10:00:00+07:00","message":"service started","severity":"INFO","service":"api-gw"}'></textarea>
+          <label for="upload-format">
+            Định dạng tệp
+            <select id="upload-format" name="format">
+              <option value="jsonl">JSONL (.jsonl)</option>
+              <option value="csv">CSV (.csv)</option>
+            </select>
           </label>
 
-          <div class="button-bar">
-            <button id="upload-submit" type="submit" class="primary-btn">Tải lên &amp; Nạp vào kho</button>
-            <button id="fill-sample" type="button" class="secondary-btn">Điền dữ liệu mẫu</button>
-            <button id="clear-form" type="button" class="secondary-btn">Xóa nội dung</button>
-          </div>
-        </form>
+          <label for="upload-source-id">
+            Mã nguồn (Source ID)
+            <input id="upload-source-id" name="source_id" type="text" required value="custom-demo-log" autocomplete="off" placeholder="vd: my-service-log">
+          </label>
 
-        <p id="upload-status" class="status" role="status" aria-live="polite">Chọn tệp .jsonl/.csv hoặc bấm “Điền dữ liệu mẫu” rồi tải lên.</p>
-        <div id="upload-summary" class="summary-box" hidden></div>
-        <div id="quarantine-box" class="quarantine-box" hidden></div>
-      </section>
+          <label for="upload-filename">
+            Tên tệp ghi nhận
+            <input id="upload-filename" type="text" required value="sample-log.jsonl" autocomplete="off">
+          </label>
 
-      <section class="panel" aria-labelledby="sources-title">
-        <div class="section-heading">
-          <div>
-            <p class="eyebrow">02 / NGUỒN ĐÃ NẠP</p>
-            <h2 id="sources-title">Các nguồn tùy chỉnh trong kho</h2>
-          </div>
-          <button id="refresh-sources" type="button" class="secondary-btn">↻ Nạp lại</button>
+          <label for="upload-source-kind" class="span-full">
+            Phân loại nguồn dữ liệu
+            <select id="upload-source-kind" name="source_kind">
+              <option value="SYNTHETIC">SYNTHETIC (Dữ liệu tự tạo / thử nghiệm)</option>
+              <option value="PUBLIC_SYNTHETIC">PUBLIC_SYNTHETIC (Công khai tổng hợp)</option>
+              <option value="PUBLIC_REAL">PUBLIC_REAL (Công khai thực — benchmark)</option>
+              <option value="VNPT_AUTHORIZED">VNPT_AUTHORIZED (Cần xác nhận cấp quyền cục bộ)</option>
+            </select>
+          </label>
         </div>
-        <p id="sources-status" class="status" role="status" aria-live="polite">Đang nạp danh sách nguồn…</p>
-        <div id="sources-list" class="sources-list" aria-label="Danh sách nguồn tùy chỉnh"></div>
-      </section>
+
+        <label id="vnpt-confirm-wrap" class="check-inline vnpt-box" hidden>
+          <input id="upload-authorized" type="checkbox">
+          <span>Tôi xác nhận tệp cục bộ <code>VNPT_AUTHORIZED</code> đã được cấp quyền sử dụng trong môi trường lab này.</span>
+        </label>
+
+        <details id="paste-details" class="paste-section">
+          <summary>Dán nội dung trực tiếp hoặc dùng dữ liệu mẫu</summary>
+          <div class="paste-body">
+            <label for="upload-content">
+              Nội dung JSONL / CSV
+              <textarea id="upload-content" rows="6" placeholder='{"timestamp":"2026-12-29T10:00:00+07:00","message":"service started","severity":"INFO","service":"api-gw"}'></textarea>
+            </label>
+            <div class="paste-tools">
+              <button id="fill-sample" type="button" class="btn">Điền dữ liệu mẫu</button>
+              <button id="clear-form" type="button" class="btn">Xóa nội dung</button>
+            </div>
+          </div>
+        </details>
+
+        <div class="upload-submit-row">
+          <button id="upload-submit" type="submit" class="btn-primary">Tải lên &amp; Nạp vào kho</button>
+          <button id="cancel-upload" type="button" class="btn">Đóng</button>
+        </div>
+      </form>
+
+      <p id="upload-status" class="status-bar dialog-status" role="status" aria-live="polite">Chọn tệp .jsonl/.csv hoặc bấm “Điền dữ liệu mẫu” rồi tải lên.</p>
+      <div id="upload-summary" class="summary-box" hidden></div>
+      <div id="quarantine-box" class="quarantine-box" hidden></div>
+      <div id="upload-next-actions" class="source-actions" hidden></div>
     </div>
+  </dialog>
 
-    <section class="panel explorer-panel" aria-labelledby="explorer-title">
-      <div class="section-heading">
+  <!-- Delete Confirmation Modal Requiring Exact Source ID -->
+  <dialog id="delete-dialog" class="shell-dialog" aria-labelledby="delete-dialog-title">
+    <div class="dialog-inner">
+      <div class="dialog-heading">
         <div>
-          <p class="eyebrow">03 / KHÁM PHÁ &amp; LỌC TRỰC TIẾP</p>
-          <h2 id="explorer-title">Khám phá Log / Metric tùy chỉnh</h2>
+          <p class="eyebrow">XÁC NHẬN XÓA NGUỒN TÙY CHỈNH</p>
+          <h2 id="delete-dialog-title">Xóa nguồn khỏi kho lưu trữ</h2>
         </div>
-        <div class="stream-tabs" role="group" aria-label="Chọn luồng dữ liệu">
-          <button id="tab-log" type="button" aria-pressed="true">Nhật ký (Log)</button>
-          <button id="tab-metric" type="button" aria-pressed="false">Đo lường (Metric)</button>
-        </div>
+        <button id="close-delete-dialog" type="button" class="btn" aria-label="Đóng hộp thoại xóa nguồn">×</button>
       </div>
-
-      <form id="filter-form" class="filter-grid">
-        <label for="f-source-id">Source ID <input id="f-source-id" type="text" autocomplete="off" placeholder="Mọi nguồn"></label>
-        <label for="f-source-kind">Phân loại
-          <select id="f-source-kind">
-            <option value="">Tất cả</option>
-            <option value="SYNTHETIC">SYNTHETIC</option>
-            <option value="PUBLIC_SYNTHETIC">PUBLIC_SYNTHETIC</option>
-            <option value="PUBLIC_REAL">PUBLIC_REAL</option>
-            <option value="VNPT_AUTHORIZED">VNPT_AUTHORIZED</option>
-          </select>
+      <p id="delete-dialog-desc" class="dialog-lead"></p>
+      <form id="delete-confirm-form" class="upload-form">
+        <label for="delete-confirm-input">
+          Nhập chính xác mã nguồn <code id="delete-expected-id"></code> để mở khóa nút xóa:
+          <input id="delete-confirm-input" type="text" autocomplete="off" required>
         </label>
-        <label for="f-start">Từ (ISO 8601 có offset) <input id="f-start" type="text" placeholder="2026-12-29T00:00:00+07:00"></label>
-        <label for="f-end">Đến (ISO 8601 có offset) <input id="f-end" type="text" placeholder="2026-12-30T00:00:00+07:00"></label>
-        <label for="f-keyword" class="log-only">Từ khóa nguyên văn <input id="f-keyword" type="search" placeholder="vd: timeout"></label>
-        <label for="f-severity" class="log-only">Mức độ <input id="f-severity" type="text" placeholder="vd: ERROR"></label>
-        <label for="f-metric-name" class="metric-only" hidden>Tên metric <input id="f-metric-name" type="text" placeholder="vd: cpu_usage"></label>
-        <label for="f-entity" class="metric-only" hidden>Entity (service/host) <input id="f-entity" type="text" placeholder="vd: web-01"></label>
-        <label for="f-threshold" class="metric-only" hidden>Ngưỡng rule (&gt;=) <input id="f-threshold" type="number" step="any" value="100"></label>
-        <label class="checkbox-inline"><input id="f-rule-only" type="checkbox"> <span>Chỉ hiện vượt ngưỡng rule xem trước</span></label>
-        <button type="submit" class="primary-btn">Áp dụng bộ lọc</button>
-        <button id="explorer-reset" type="button" class="secondary-btn">Đặt lại bộ lọc</button>
-        <button id="explorer-refresh" type="button" class="secondary-btn">Nạp lại</button>
+        <p id="delete-dialog-status" class="status-bar dialog-status" role="status" aria-live="polite" hidden></p>
+        <div class="dialog-actions">
+          <button id="cancel-delete-btn" type="button" class="btn">Hủy</button>
+          <button id="confirm-delete-btn" type="submit" class="btn-danger" disabled>Xác nhận xóa nguồn</button>
+        </div>
       </form>
-
-      <p id="explorer-status" class="status" role="status" aria-live="polite">Chưa nạp dữ liệu.</p>
-
-      <div class="explorer-layout">
-        <div class="results-col">
-          <div class="panel-head">
-            <h3>Kết quả</h3>
-            <span id="explorer-count" class="count">—</span>
-          </div>
-          <p id="page-info" class="notice">Chưa có trang.</p>
-          <div id="explorer-results" class="results" tabindex="-1"></div>
-          <div class="page-controls">
-            <button id="page-back" type="button" disabled>Trang trước</button>
-            <button id="page-next" type="button" disabled>Trang tiếp</button>
-          </div>
-          <div id="metric-chart" role="img" aria-label="Đồ thị giá trị đo tùy chỉnh" hidden></div>
-          <div class="table-scroll">
-            <table id="metric-table" hidden>
-              <caption>Giá trị đo tùy chỉnh theo trang (không nội suy khoảng trống)</caption>
-              <thead>
-                <tr>
-                  <th scope="col">Thời gian</th>
-                  <th scope="col">Entity</th>
-                  <th scope="col">Metric</th>
-                  <th scope="col">Giá trị</th>
-                  <th scope="col">Đơn vị</th>
-                  <th scope="col">Chất lượng</th>
-                </tr>
-              </thead>
-              <tbody id="metric-body"></tbody>
-            </table>
-          </div>
-        </div>
-
-        <section class="detail-col" aria-labelledby="detail-title">
-          <h3 id="detail-title">Chi tiết &amp; Bằng chứng đã khử nhạy cảm</h3>
-          <p id="detail-status" class="status" role="status" aria-live="polite">Chọn một bản ghi để xem chi tiết.</p>
-          <div id="explorer-detail"></div>
-        </section>
-      </div>
-    </section>
-
-    <section class="panel explorer-panel" aria-labelledby="ml-title">
-      <div class="section-heading">
-        <div>
-          <p class="eyebrow">04 / PHÂN TÍCH BẤT THƯỜNG ML (KHÔNG NHÃN)</p>
-          <h2 id="ml-title">Isolation Forest (&gt;) + Median/MAD (&gt;) + Hybrid OR</h2>
-        </div>
-        <span class="scope">n310-custom-exploratory-iforest-v1 · tách riêng thành phần</span>
-      </div>
-
-      <form id="ml-form" class="filter-grid">
-        <label for="ml-stream">Luồng
-          <select id="ml-stream">
-            <option value="log">Log (mẫu cấu trúc hiếm + đặc trưng từ vựng)</option>
-            <option value="metric">Metric (giá trị đo số hữu hạn)</option>
-          </select>
-        </label>
-        <label for="ml-source-id">Source ID cần phân tích
-          <input id="ml-source-id" type="text" required autocomplete="off" placeholder="vd: loghub-zookeeper-2k">
-        </label>
-        <label for="ml-quantile">Phân vị ngưỡng IF/MAD (0.50–0.999)
-          <input id="ml-quantile" type="number" min="0.50" max="0.999" step="0.005" value="0.95" required>
-        </label>
-        <label for="ml-threshold">Ngưỡng Rule Metric (&gt;=)
-          <input id="ml-threshold" type="number" step="any" value="100" required>
-        </label>
-        <label for="ml-filter-mode">Chế độ hiển thị kết quả
-          <select id="ml-filter-mode">
-            <option value="hybrid">Hybrid OR (IF &gt; ngưỡng HOẶC Rule)</option>
-            <option value="iforest">Chỉ Isolation Forest (&gt; ngưỡng)</option>
-            <option value="rule">Chỉ Rule cứng</option>
-            <option value="all">Tất cả bản ghi (xếp theo điểm IF giảm dần)</option>
-          </select>
-        </label>
-        <button id="ml-submit" type="submit" class="primary-btn">Chạy phát hiện ML</button>
-      </form>
-
-      <p id="ml-status" class="status" role="status" aria-live="polite">Chọn một nguồn đã nạp (ví dụ loghub-zookeeper-2k) hoặc bấm “Phân tích ML” trên thẻ nguồn ở mục 02.</p>
-      <div id="ml-summary" class="summary-box" hidden></div>
-
-      <div class="explorer-layout">
-        <div class="results-col">
-          <div class="panel-head">
-            <h3>Bản ghi từ phân tích ML (xếp theo điểm IF cao nhất)</h3>
-            <span id="ml-count" class="count">—</span>
-          </div>
-          <div id="ml-results" class="results" tabindex="-1"></div>
-        </div>
-        <section class="detail-col" aria-labelledby="ml-detail-title">
-          <h3 id="ml-detail-title">Chi tiết điểm thành phần (IF / Median-MAD / Rule)</h3>
-          <p id="ml-detail-status" class="status" role="status" aria-live="polite">Chọn một bản ghi bên trái để xem điểm từng thành phần.</p>
-          <div id="ml-detail"></div>
-        </section>
-      </div>
-    </section>
-
-    <footer>
-      PoC nghiên cứu cục bộ · Chỉ mục tùy chỉnh <code>n310-custom-*</code> tách biệt hoàn toàn với snapshot W08 · Không lưu bí mật thô hay nhãn đánh giá.
-    </footer>
-  </main>
+    </div>
+  </dialog>
 </body>
 </html>

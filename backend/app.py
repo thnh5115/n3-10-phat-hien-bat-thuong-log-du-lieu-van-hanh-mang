@@ -360,7 +360,7 @@ def create_app(artifact_path: Path = ARTIFACT, *, query_client=None, point_rule_
     @app.get('/static/{filename}')
     def static(filename: str):
         names = (
-            ('app.js', 'styles.css', 'point-rule.js')
+            ('app.js', 'styles.css', 'point-rule.js', 'shell.css', 'shell.js', 'custom-explore.js')
             + (('schedule.js', 'schedule.css', 'upgrade-status.js') if schedule_local else ())
             + (('intake.js', 'intake.css') if custom_intake else ())
         )

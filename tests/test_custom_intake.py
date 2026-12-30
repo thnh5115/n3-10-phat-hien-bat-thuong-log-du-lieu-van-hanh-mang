@@ -400,20 +400,32 @@ def test_ml_isolation_forest_and_canonical_export(project_state_dir):
 
 
 def test_intake_frontend_static_guardrails():
-    html = (FRONTEND / 'intake.html').read_text(encoding='utf-8')
-    js = (FRONTEND / 'intake.js').read_text(encoding='utf-8')
+    intake_html = (FRONTEND / 'intake.html').read_text(encoding='utf-8')
+    index_html = (FRONTEND / 'index.html').read_text(encoding='utf-8')
+    intake_js = (FRONTEND / 'intake.js').read_text(encoding='utf-8')
+    custom_explore_js = (FRONTEND / 'custom-explore.js').read_text(encoding='utf-8')
+    shell_js = (FRONTEND / 'shell.js').read_text(encoding='utf-8')
     css = (FRONTEND / 'intake.css').read_text(encoding='utf-8')
+    shell_css = (FRONTEND / 'shell.css').read_text(encoding='utf-8')
     upgrade_js = (FRONTEND / 'upgrade-status.js').read_text(encoding='utf-8')
-    assert 'src="/static/intake.js"' in html
-    assert 'href="/static/intake.css"' in html
-    for token in ('id="explorer-reset"', 'id="http-status-badge"', 'id="ml-form"', 'id="ml-results"'):
-        assert token in html
-    assert not re.search(r'https?://|<script[^>]*>\s*[^<]', html)
-    assert 'innerHTML' not in js and 'innerHTML' not in upgrade_js
-    assert 'eval(' not in js and 'eval(' not in upgrade_js
-    assert 'resetTransientFilters' in js
+
+    assert 'src="/static/intake.js"' in intake_html
+    assert 'href="/static/intake.css"' in intake_html
+    assert 'href="/static/shell.css"' in intake_html
+    assert 'src="/static/shell.js"' in intake_html
+    for token in ('id="http-status-badge"', 'id="upload-dialog"', 'id="delete-dialog"', 'id="sources-list"'):
+        assert token in intake_html
+    # Custom Explorer and ML moved cleanly from /intake to /
+    assert 'id="ml-form"' not in intake_html
+    for token in ('id="custom-explorer-reset"', 'id="http-status-badge"', 'id="ml-form"', 'id="ml-results"'):
+        assert token in index_html
+    assert not re.search(r'https?://|<script[^>]*>\s*[^<]', intake_html)
+    for script_code in (intake_js, custom_explore_js, shell_js, upgrade_js):
+        assert 'innerHTML' not in script_code
+        assert 'eval(' not in script_code
+        assert 'textContent' in script_code
+    assert 'clearFilters' in custom_explore_js
     assert 'evidence-inspector' in upgrade_js
-    assert 'textContent' in js
     assert '@media (max-width: 900px)' in css
-    assert ':focus-visible' in css
+    assert ':focus-visible' in shell_css
     assert 'prefers-reduced-motion' in css

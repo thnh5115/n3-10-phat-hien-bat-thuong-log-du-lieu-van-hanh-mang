@@ -3,33 +3,245 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>N3.10 · Replay cục bộ</title>
+  <meta name="color-scheme" content="dark">
+  <title>N3.10 — Chạy thử</title>
+  <link rel="stylesheet" href="/static/shell.css">
   <link rel="stylesheet" href="/static/schedule.css">
-  <script src="/static/schedule.js" defer></script>
+  <script src="/static/shell.js" defer></script>
   <script src="/static/upgrade-status.js" defer></script>
+  <script src="/static/schedule.js" defer></script>
 </head>
 <body>
   <a class="skip" href="#workspace">Đến nội dung chính</a>
-  <header class="masthead"><div class="shell brand"><a href="/" aria-label="Về dashboard N3.10">N3.10</a><span class="separator" aria-hidden="true">/</span><span>Replay workspace</span><span class="separator" aria-hidden="true">·</span><a href="/intake">Nạp file tùy chỉnh</a><span class="environment">Local lab only</span></div></header>
-  <main class="shell" id="workspace">
-    <section class="hero" aria-labelledby="page-title"><div><p class="context">Lịch chạy thử nghiệm · schedule-local-v1</p><h1 id="page-title">Replay có kiểm soát</h1><p class="lead">Tạo và kiểm tra job từ snapshot đã đăng ký. Chỉ dùng dữ liệu <strong>SYNTHETIC</strong> với journal <strong>LOCAL_SQLITE</strong>; không ghi vào OpenSearch live.</p></div><aside class="scope" aria-label="Giới hạn vận hành"><strong>Phạm vi vận hành</strong><p><b>Chạy bước thủ công</b> chỉ xử lý tối đa 100 bản ghi mỗi lần khi job đang chạy. <b>CLI worker có giới hạn</b> mới thực hiện tiến trình theo lịch; trang này không tự chạy worker nền.</p><p>Không phải production, không xác nhận shared auth, nhãn sự thật, RCA hoặc độ chính xác mô hình.</p></aside></section>
-    <p id="capability-status" class="message" role="status" aria-live="polite">Đang kiểm tra API…</p>
-    <p id="capability" class="provenance">Chưa xác minh nguồn và storage.</p>
-    <div class="layout"><div class="primary">
-      <section class="panel" aria-labelledby="create-title"><div class="section-head"><h2 id="create-title">Tạo job replay</h2><span>Snapshot đã đăng ký</span></div>
-        <form id="create-form" class="form-grid"><label for="snapshot">Snapshot<select id="snapshot" name="snapshot" required></select></label><label for="speed">Tốc độ (0 &lt; speed ≤ 1000)<input id="speed" name="speed" type="number" min="0.001" max="1000" step="any" value="1" required></label><button type="submit">Tạo job</button></form>
-        <p id="create-status" class="message" role="status" aria-live="polite">Yêu cầu tạo mới có idempotency key riêng. Nếu lỗi, thử lại cùng yêu cầu.</p><button id="create-key" type="button" class="secondary">Thử lại cùng yêu cầu</button>
-      </section>
-      <section class="panel" aria-labelledby="jobs-title"><div class="section-head"><h2 id="jobs-title">Job đã tạo</h2><span>Danh sách API tối đa 100</span></div><p id="job-status" class="message" role="status" aria-live="polite">Đang nạp job…</p><div id="jobs" class="job-list" aria-label="Chọn job"></div></section>
-      <section class="panel" aria-labelledby="detail-title"><div class="section-head"><h2 id="detail-title">Trạng thái từ máy chủ</h2><span>Không ước tính ACK</span></div><p class="hint">Các số đếm là bản ghi trong snapshot, không phải tốc độ/độ trễ. Event time của nguồn khác thời gian ingest/replay; thời gian thiếu múi giờ phải được cách ly, không tự gán giờ.</p><div id="job-detail" class="facts" aria-label="Chi tiết job"></div><label for="max-records" class="step-label">Số bản ghi cho bước thủ công (1–100)<input id="max-records" type="number" min="1" max="100" step="1" value="10"></label><div id="actions" class="action-bar" aria-label="Thao tác job"></div></section>
-    </div><div class="secondary-column">
-      <section class="panel derivations" aria-labelledby="derived-title"><div class="section-head"><h2 id="derived-title">Mẫu, nhóm và liên quan</h2><span>Derivation mới</span></div><p class="hint">Registered và controls tách biệt. Controls chỉ hiện nếu server bật opt-in; HTTP 403 là từ chối thật. Mẫu chỉ fit trên train/reference DEVELOPMENT; nhóm từ detection đã có, không làm thay đổi projection v1.</p><label for="dataset">Dataset<select id="dataset"><option value="registered">Registered</option><option value="controls">Controls (QA synthetic, cần bật riêng)</option><option value="lab">Lab PUBLIC_SYNTHETIC (mapping đã đăng ký)</option></select></label><button type="button" id="refresh" class="secondary">Nạp lại dữ liệu</button><p id="derived-status" class="message" role="status" aria-live="polite">Đang nạp derivation…</p>
-        <div class="derived-section"><h3>Template assignments (theo từng bản ghi)</h3><div id="templates" class="derived-items"></div></div>
-        <div class="derived-section"><h3>Nhóm detection</h3><div id="groups" class="derived-items"></div></div>
-        <div class="derived-section"><h3>Quan hệ log / metric</h3><div id="related" class="derived-items"></div><p class="hint">Thiếu public mapping được đăng ký = không có quan hệ. Không ghép BGL/NAB vào W08; không suy ra sự cố, RCA hoặc accuracy từ liên kết.</p></div>
-      </section>
-    </div></div>
-    <footer>PoC nghiên cứu cục bộ · <a href="/">Trở về dashboard chỉ đọc</a> · <a href="/intake">Trang nạp file tùy chỉnh (/intake)</a> · Không dùng dữ liệu cá nhân hay nhãn final holdout.</footer>
-  </main>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a class="brand" href="/">
+        <span class="brand-symbol" aria-hidden="true">N3</span>
+        <span>N3.10<small>PHÂN TÍCH LOG &amp; METRIC</small></span>
+      </a>
+      <p class="nav-caption">KHÔNG GIAN LÀM VIỆC</p>
+      <nav class="app-nav" aria-label="Điều hướng chính">
+        <a href="/"><span class="nav-icon">01</span>Khám phá &amp; Phân tích</a>
+        <a href="/intake"><span class="nav-icon">02</span>Nguồn dữ liệu</a>
+        <a href="/schedule" aria-current="page"><span class="nav-icon">03</span>Chạy thử</a>
+      </nav>
+      <div class="sidebar-note">
+        <span><span class="dot" aria-hidden="true"></span>Lab cục bộ · chỉ đọc mẫu</span>
+      </div>
+    </aside>
+
+    <div class="main-shell">
+      <header class="shell-topbar">
+        <div class="breadcrumb">N3.10 / <strong>Chạy thử</strong></div>
+        <div class="topbar-meta">
+          <span id="schedule-http-badge" class="badge muted" hidden>schedule-local-v1</span>
+          <span id="capability-status" class="badge" role="status" aria-live="polite">Đang kiểm tra API…</span>
+        </div>
+      </header>
+
+      <main id="workspace" class="shell-main" tabindex="-1">
+        <div class="page-heading">
+          <h1 id="page-title">Chạy thử</h1>
+          <a class="btn" href="/">Về màn hình khám phá ↗</a>
+        </div>
+
+        <div class="scope-callout" aria-label="Giới hạn vận hành">
+          <strong>Replay ghi vào LOCAL_SQLITE.</strong>
+          <span>Chạy thử dữ liệu SYNTHETIC (chỉ tiến khi bấm bước thủ công hoặc chạy CLI worker; không ghi OpenSearch live, không suy diễn RCA).</span>
+        </div>
+
+        <div class="shell-panel">
+          <div class="tabbar" role="group" aria-label="Công cụ chạy thử">
+            <button type="button" data-run-tab="replay" aria-pressed="true">Replay</button>
+            <button type="button" data-run-tab="groups" aria-pressed="false">Mẫu &amp; Nhóm</button>
+            <button type="button" data-run-tab="lab" aria-pressed="false">Liên kết LAB</button>
+            <button type="button" data-run-tab="status" aria-pressed="false">Trạng thái hệ thống</button>
+          </div>
+
+          <!-- TAB 1: REPLAY -->
+          <section id="panel-replay" data-run-panel="replay" aria-labelledby="replay-section-title">
+            <div class="replay-grid">
+              <div class="job-column">
+                <div class="column-head">
+                  <h2 id="replay-section-title">Job replay</h2>
+                  <button id="toggle-create-btn" type="button" class="btn-primary">+ Tạo job</button>
+                </div>
+
+                <section id="create-box" class="create-box" aria-labelledby="create-title">
+                  <h3 id="create-title">Tạo job từ snapshot đã đăng ký</h3>
+                  <form id="create-form" class="create-grid">
+                    <label for="snapshot">
+                      Snapshot
+                      <select id="snapshot" name="snapshot" required></select>
+                    </label>
+                    <label for="speed">
+                      Tốc độ (0 &lt; speed ≤ 1000)
+                      <input id="speed" name="speed" type="number" min="0.001" max="1000" step="any" value="1" required>
+                    </label>
+                    <div class="create-actions">
+                      <button type="submit" class="btn-primary">Tạo job</button>
+                      <button id="create-key" type="button" class="btn">Thử lại cùng yêu cầu</button>
+                    </div>
+                  </form>
+                  <p id="create-status" class="status-note" role="status" aria-live="polite">Mỗi lần tạo mới sinh idempotency key riêng. Nếu mạng lỗi, dùng “Thử lại cùng yêu cầu”.</p>
+                </section>
+
+                <p id="job-status" class="status-note list-status" role="status" aria-live="polite">Đang nạp danh sách job…</p>
+                <div id="jobs" class="job-list" aria-label="Danh sách job đã tạo"></div>
+              </div>
+
+              <div class="job-detail-pane">
+                <p class="eyebrow">JOB ĐANG CHỌN</p>
+                <h2 id="selected-job-heading">Phát lại dữ liệu mẫu W08</h2>
+
+                <div id="job-steps-bar" class="job-steps" aria-label="Trạng thái vòng đời job">
+                  <span data-step-state="queued">Chưa chạy</span>
+                  <span aria-hidden="true">→</span>
+                  <span data-step-state="running">Đang chạy / Tạm dừng</span>
+                  <span aria-hidden="true">→</span>
+                  <span data-step-state="completed">Hoàn tất</span>
+                </div>
+
+                <div class="job-counts" aria-label="Số đếm bản ghi từ máy chủ">
+                  <div title="Số bản ghi hợp lệ đã ghi bền vững vào bảng sink LOCAL_SQLITE của job này">
+                    <span>Đã ACK · LOCAL_SQLITE ⓘ</span>
+                    <strong id="count-acked">—</strong>
+                  </div>
+                  <div title="Bản ghi không có múi giờ rõ ràng; giữ cách ly, không tự gán UTC">
+                    <span>Cách ly · thiếu múi giờ ⓘ</span>
+                    <strong id="count-quarantined">—</strong>
+                  </div>
+                  <div title="Số bản ghi trong snapshot chưa chạy qua bước phát lại">
+                    <span>Còn lại chưa xử lý ⓘ</span>
+                    <strong id="count-remaining">—</strong>
+                  </div>
+                </div>
+
+                <div id="job-empty-hint" class="empty-guidance">
+                  <span class="empty-icon" aria-hidden="true">↖</span>
+                  <h3>Chưa chọn job replay</h3>
+                  <p>Chọn job bên trái hoặc tạo job mới để điều khiển.</p>
+                </div>
+
+                <div class="step-controls-box">
+                  <div id="actions" class="action-bar" aria-label="Thao tác điều khiển job"></div>
+                  <details class="manual-step-details">
+                    <summary>Thiết lập bước thủ công (1–100 bản ghi/lần)</summary>
+                    <div class="step-input-row">
+                      <label for="max-records">
+                        Số bản ghi mỗi bước (1–100)
+                        <input id="max-records" type="number" min="1" max="100" step="1" value="10">
+                      </label>
+                    </div>
+                  </details>
+                </div>
+
+                <details class="tech-details">
+                  <summary>Thông tin kỹ thuật (Job ID, snapshot digest, run ID &amp; kho lưu trữ)</summary>
+                  <div id="job-detail" class="facts" aria-label="Chi tiết kỹ thuật job"></div>
+                  <p id="capability" class="provenance-note">Chưa xác minh nguồn và storage.</p>
+                </details>
+              </div>
+            </div>
+          </section>
+
+          <!-- TAB 2: TEMPLATES & GROUPS -->
+          <section id="panel-groups" data-run-panel="groups" class="run-panel-body" hidden aria-labelledby="groups-section-title">
+            <div class="panel-top-row">
+              <div>
+                <h2 id="groups-section-title">Mẫu cấu trúc &amp; Nhóm phát hiện</h2>
+                <p class="hint-text">Tách riêng Registered và Controls (mẫu tham chiếu DEVELOPMENT, không sửa mô hình đóng băng).</p>
+              </div>
+              <div class="panel-top-controls">
+                <label for="dataset">
+                  Bộ dữ liệu (Dataset)
+                  <select id="dataset">
+                    <option value="registered">Registered (dữ liệu mẫu W08)</option>
+                    <option value="controls">Controls (bộ đối chứng QA)</option>
+                  </select>
+                </label>
+                <button type="button" id="refresh" class="btn">↻ Nạp lại</button>
+                <a id="groups-open-explore" class="btn-primary" href="/?scope=w08&amp;dataset=registered&amp;stream=log&amp;view=records">Xem nguồn trong Khám phá →</a>
+              </div>
+            </div>
+
+            <p id="derived-status" class="status-note" role="status" aria-live="polite">Đang nạp dữ liệu mẫu và nhóm…</p>
+
+            <div id="groups-summary-cards" class="summary-metrics-grid">
+              <div>
+                <span>Bản ghi được gán mẫu</span>
+                <strong id="stat-assigned-records">—</strong>
+              </div>
+              <div>
+                <span>Số template_id duy nhất</span>
+                <strong id="stat-unique-templates">—</strong>
+              </div>
+              <div>
+                <span>Nhóm phát hiện / Chưa gộp</span>
+                <strong id="stat-groups-count">—</strong>
+              </div>
+            </div>
+
+            <div class="derived-columns">
+              <section class="derived-box" aria-labelledby="tpl-sub-title">
+                <h3 id="tpl-sub-title">Gán mẫu theo từng bản ghi nhật ký</h3>
+                <div id="templates" class="derived-items"></div>
+              </section>
+
+              <section class="derived-box" aria-labelledby="grp-sub-title">
+                <h3 id="grp-sub-title">Nhóm phát hiện &amp; các phát hiện chưa gộp (ungrouped)</h3>
+                <div id="groups" class="derived-items"></div>
+              </section>
+            </div>
+
+            <details class="tech-details">
+              <summary>Quan hệ ánh xạ &amp; thông tin ràng buộc (run / source binding)</summary>
+              <div id="related" class="derived-items"></div>
+            </details>
+          </section>
+
+          <!-- TAB 3: LAB CORRELATION -->
+          <section id="panel-lab" data-run-panel="lab" class="run-panel-body" hidden aria-labelledby="lab-section-title">
+            <div class="panel-top-row">
+              <div>
+                <div class="title-with-badge">
+                  <h2 id="lab-section-title">Liên kết Log / Metric trong LAB</h2>
+                  <span class="badge">PUBLIC_SYNTHETIC</span>
+                </div>
+                <p class="hint-text">Chỉ hiển thị các cặp ánh xạ <code>PUBLIC_SYNTHETIC</code> đã đăng ký; không tự ghép nguồn khác và không mở như nguồn custom ML.</p>
+              </div>
+              <button type="button" id="refresh-lab" class="btn">↻ Nạp lại LAB</button>
+            </div>
+
+            <p id="lab-status" class="status-note" role="status" aria-live="polite">Chọn tab Liên kết LAB để xem các cặp ánh xạ đã đăng ký.</p>
+
+            <div id="lab-relations" class="derived-items lab-grid"></div>
+
+            <details class="tech-details">
+              <summary>Thông tin kỹ thuật LAB (phiên bản mapping, run ID, source binding &amp; mẫu LAB)</summary>
+              <div id="lab-tech" class="facts"></div>
+            </details>
+          </section>
+
+          <!-- TAB 4: SYSTEM STATUS -->
+          <section id="panel-status" data-run-panel="status" class="run-panel-body" hidden aria-labelledby="status-section-title">
+            <div id="system-status-root">
+              <div class="panel-top-row">
+                <div>
+                  <h2 id="status-section-title">Trạng thái thành phần &amp; đối soát receipt</h2>
+                  <p class="hint-text">Tách riêng ACK <code>LOCAL_SQLITE</code> của Replay với durable receipt <code>OPENSEARCH</code> live.</p>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+      </main>
+
+      <footer class="app-footer">
+        <span>N3.10 · Prototype nghiên cứu cục bộ</span>
+        <span><code>schedule-local-v1</code> · Không nhãn final holdout</span>
+      </footer>
+    </div>
+  </div>
 </body>
 </html>
